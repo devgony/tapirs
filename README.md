@@ -6,7 +6,7 @@ Tapirs is a tiny native macOS menu bar app for watching AI coding quota limits.
 
 It is designed for one focused job: show the most constrained quota across one Claude Code account and two Codex accounts, then reveal the full 5-hour and weekly breakdown when clicked.
 
-Status: product requirements and design draft.
+Status: local-snapshot MVP implementation.
 
 ## Why Tapirs
 
@@ -173,6 +173,81 @@ Likely APIs:
 ## Product Requirements
 
 The full Korean PRD is available in [tapirs-prd.md](./tapirs-prd.md).
+
+## Current Implementation
+
+The repository now contains a Swift Package with two targets:
+
+- `TapirsCore`: quota models, config loading, local snapshot parsing, threshold calculation, and notification dedupe policy
+- `Tapirs`: AppKit menu bar app with an `NSStatusItem`, SwiftUI popover, refresh timer, macOS notifications, and launch-at-login hook
+
+The first provider reads local JSON quota snapshots for Claude, Codex A, and Codex B. This keeps the MVP useful without storing or printing OAuth tokens. Direct Claude/Codex endpoint integration can be added behind the same provider boundary after the exact quota sources are verified.
+
+## Build and Test
+
+Run the test suite:
+
+```sh
+swift test
+```
+
+Run the app directly during development:
+
+```sh
+swift run Tapirs
+```
+
+Build an ad-hoc signed menu bar app bundle:
+
+```sh
+./scripts/build-app.sh
+```
+
+The bundle is written to:
+
+```text
+.build/Tapirs.app
+```
+
+## Configuration
+
+On first launch, Tapirs creates:
+
+```text
+~/Library/Application Support/Tapirs/config.json
+```
+
+The default config tracks:
+
+```text
+~/Library/Application Support/Tapirs/claude-quota.json
+~/Library/Application Support/Tapirs/codex-a-quota.json
+~/Library/Application Support/Tapirs/codex-b-quota.json
+```
+
+An example config is available at `Examples/tapirs-config.json`.
+
+## Snapshot Format
+
+Each account snapshot can use this shape:
+
+```json
+{
+  "observedAt": "2026-07-04T11:00:00Z",
+  "windows": {
+    "5h": {
+      "remainingPercent": 9,
+      "resetAt": "2026-07-04T20:05:00Z"
+    },
+    "1w": {
+      "remainingPercent": 31,
+      "resetAt": "2026-07-10T00:00:00Z"
+    }
+  }
+}
+```
+
+Tapirs also accepts snake_case fields such as `remaining_percent`, `reset_at`, and `observed_at`. Missing or unreadable snapshots are shown as `T --` / unknown instead of inventing quota values.
 
 ## Logo
 

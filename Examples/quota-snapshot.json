@@ -1,0 +1,13 @@
+{
+  "observedAt" : "2026-07-04T11:00:00Z",
+  "windows" : {
+    "5h" : {
+      "remainingPercent" : 9,
+      "resetAt" : "2026-07-04T20:05:00Z"
+    },
+    "1w" : {
+      "remainingPercent" : 31,
+      "resetAt" : "2026-07-10T00:00:00Z"
+    }
+  }
+}

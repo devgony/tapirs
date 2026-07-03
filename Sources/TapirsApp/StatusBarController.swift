@@ -1,0 +1,140 @@
+import AppKit
+import Combine
+import SwiftUI
+import TapirsCore
+
+@MainActor
+final class StatusBarController: NSObject {
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let popover = NSPopover()
+    private let store: QuotaStore
+    private var timer: Timer?
+    private var cancellables: Set<AnyCancellable> = []
+
+    init(store: QuotaStore) {
+        self.store = store
+        super.init()
+    }
+
+    func start() {
+        configureStatusItem()
+        configurePopover()
+        bindStore()
+        scheduleRefreshTimer()
+        store.refresh()
+    }
+
+    private func configureStatusItem() {
+        guard let button = statusItem.button else {
+            return
+        }
+
+        button.target = self
+        button.action = #selector(togglePopover(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        button.setAccessibilityLabel("Tapirs quota status")
+        updateStatusItem(snapshot: store.snapshot, config: store.config)
+    }
+
+    private func configurePopover() {
+        popover.behavior = .transient
+        popover.contentSize = NSSize(width: 340, height: 430)
+        popover.contentViewController = NSHostingController(
+            rootView: QuotaPopoverView(
+                store: store,
+                onRefresh: { [weak store] in store?.reloadConfigAndRefresh() },
+                onQuit: { NSApp.terminate(nil) }
+            )
+        )
+    }
+
+    private func bindStore() {
+        store.$snapshot
+            .combineLatest(store.$config)
+            .sink { [weak self] snapshot, config in
+                self?.updateStatusItem(snapshot: snapshot, config: config)
+            }
+            .store(in: &cancellables)
+
+        store.$config
+            .sink { [weak self] _ in
+                self?.scheduleRefreshTimer()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func scheduleRefreshTimer() {
+        timer?.invalidate()
+
+        let interval = max(60, store.config.refreshIntervalSeconds)
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.store.reloadConfigAndRefresh()
+            }
+        }
+    }
+
+    private func updateStatusItem(snapshot: QuotaSnapshot, config: TapirsConfig) {
+        guard let button = statusItem.button else {
+            return
+        }
+
+        let remaining = snapshot.lowestRemainingPercent
+        let title = remaining.map { String(format: "T %02d", $0) } ?? "T --"
+        let level = QuotaLevel.level(for: remaining, thresholds: config.thresholds)
+        let color = statusColor(for: level)
+        let font = NSFont.monospacedDigitSystemFont(
+            ofSize: NSFont.systemFontSize,
+            weight: .semibold
+        )
+
+        button.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [
+                .font: font,
+                .foregroundColor: color
+            ]
+        )
+        button.setAccessibilityValue(accessibilityValue(for: snapshot, config: config))
+    }
+
+    private func statusColor(for level: QuotaLevel) -> NSColor {
+        switch level {
+        case .unknown, .normal:
+            return .labelColor
+        case .warning:
+            return .systemOrange
+        case .critical, .exhausted:
+            return .systemRed
+        }
+    }
+
+    private func accessibilityValue(for snapshot: QuotaSnapshot, config: TapirsConfig) -> String {
+        guard let window = snapshot.mostConstrainedWindow,
+              let remaining = window.remainingPercent else {
+            return "Quota unknown"
+        }
+
+        let level = window.level(thresholds: config.thresholds).rawValue
+        return "\(window.accountDisplayName) \(window.kind.displayName), \(remaining)% left, \(level)"
+    }
+
+    @objc
+    private func togglePopover(_ sender: Any?) {
+        guard let button = statusItem.button else {
+            return
+        }
+
+        if popover.isShown {
+            popover.performClose(sender)
+            return
+        }
+
+        if store.shouldRefreshWhenPopoverOpens() {
+            store.reloadConfigAndRefresh()
+        }
+
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+}

@@ -1,0 +1,30 @@
+{
+  "accounts" : [
+    {
+      "displayName" : "Claude",
+      "enabled" : true,
+      "id" : "claude",
+      "provider" : "claude",
+      "snapshotPath" : "~/Library/Application Support/Tapirs/claude-quota.json"
+    },
+    {
+      "displayName" : "Codex A",
+      "enabled" : true,
+      "id" : "codex-a",
+      "provider" : "codex",
+      "snapshotPath" : "~/Library/Application Support/Tapirs/codex-a-quota.json"
+    },
+    {
+      "displayName" : "Codex B",
+      "enabled" : true,
+      "id" : "codex-b",
+      "provider" : "codex",
+      "snapshotPath" : "~/Library/Application Support/Tapirs/codex-b-quota.json"
+    }
+  ],
+  "criticalThreshold" : 10,
+  "launchAtLogin" : false,
+  "refreshIntervalSeconds" : 600,
+  "staleAfterSeconds" : 300,
+  "warningThreshold" : 30
+}
