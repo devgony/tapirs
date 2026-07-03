@@ -25,6 +25,59 @@ public enum QuotaProviderKind: String, Codable, Sendable {
     case mock
 }
 
+public struct KeychainCredentialConfig: Codable, Equatable, Sendable {
+    public var service: String
+    public var account: String?
+
+    public init(service: String, account: String? = nil) {
+        self.service = service
+        self.account = account
+    }
+}
+
+public struct DirectQuotaConfig: Codable, Equatable, Sendable {
+    public var authPath: String?
+    public var authPaths: [String]?
+    public var metadataPath: String?
+    public var accessTokenPath: String?
+    public var accountIDPath: String?
+    public var organizationIDPath: String?
+    public var baseURL: String?
+    public var quotaPath: String?
+    public var quotaPaths: [String]?
+    public var environmentTokenNames: [String]?
+    public var keychainItems: [KeychainCredentialConfig]?
+    public var headers: [String: String]?
+
+    public init(
+        authPath: String? = nil,
+        authPaths: [String]? = nil,
+        metadataPath: String? = nil,
+        accessTokenPath: String? = nil,
+        accountIDPath: String? = nil,
+        organizationIDPath: String? = nil,
+        baseURL: String? = nil,
+        quotaPath: String? = nil,
+        quotaPaths: [String]? = nil,
+        environmentTokenNames: [String]? = nil,
+        keychainItems: [KeychainCredentialConfig]? = nil,
+        headers: [String: String]? = nil
+    ) {
+        self.authPath = authPath
+        self.authPaths = authPaths
+        self.metadataPath = metadataPath
+        self.accessTokenPath = accessTokenPath
+        self.accountIDPath = accountIDPath
+        self.organizationIDPath = organizationIDPath
+        self.baseURL = baseURL
+        self.quotaPath = quotaPath
+        self.quotaPaths = quotaPaths
+        self.environmentTokenNames = environmentTokenNames
+        self.keychainItems = keychainItems
+        self.headers = headers
+    }
+}
+
 public enum QuotaLevel: String, Codable, CaseIterable, Sendable {
     case unknown
     case normal
@@ -88,19 +141,22 @@ public struct AccountConfig: Codable, Identifiable, Equatable, Sendable {
     public var displayName: String
     public var enabled: Bool
     public var snapshotPath: String?
+    public var direct: DirectQuotaConfig?
 
     public init(
         id: String,
         provider: QuotaProviderKind,
         displayName: String,
         enabled: Bool = true,
-        snapshotPath: String? = nil
+        snapshotPath: String? = nil,
+        direct: DirectQuotaConfig? = nil
     ) {
         self.id = id
         self.provider = provider
         self.displayName = displayName
         self.enabled = enabled
         self.snapshotPath = snapshotPath
+        self.direct = direct
     }
 }
 
@@ -138,21 +194,107 @@ public struct TapirsConfig: Codable, Equatable, Sendable {
                 id: "claude",
                 provider: .claude,
                 displayName: "Claude",
-                snapshotPath: "~/Library/Application Support/Tapirs/claude-quota.json"
+                snapshotPath: "~/Library/Application Support/Tapirs/claude-quota.json",
+                direct: DirectQuotaConfig.claudeDefault
             ),
             AccountConfig(
                 id: "codex-a",
                 provider: .codex,
                 displayName: "Codex A",
-                snapshotPath: "~/Library/Application Support/Tapirs/codex-a-quota.json"
+                snapshotPath: "~/Library/Application Support/Tapirs/codex-a-quota.json",
+                direct: DirectQuotaConfig.codexDefault(
+                    authPaths: ["~/.codex/auth.json"]
+                )
             ),
             AccountConfig(
                 id: "codex-b",
                 provider: .codex,
                 displayName: "Codex B",
-                snapshotPath: "~/Library/Application Support/Tapirs/codex-b-quota.json"
+                snapshotPath: "~/Library/Application Support/Tapirs/codex-b-quota.json",
+                direct: DirectQuotaConfig.codexDefault(
+                    authPaths: [
+                        "~/Library/Application Support/Tapirs/codex-b-auth.json",
+                        "~/.codex-b/auth.json"
+                    ]
+                )
             )
         ]
+    }
+}
+
+public extension DirectQuotaConfig {
+    static let claudeDefault = DirectQuotaConfig(
+        authPath: "~/Library/Application Support/Tapirs/claude-auth.json",
+        metadataPath: "~/.claude.json",
+        accessTokenPath: "accessToken",
+        organizationIDPath: "oauthAccount.organizationUuid",
+        baseURL: "https://claude.ai",
+        quotaPath: "/api/oauth/usage",
+        quotaPaths: [
+            "/api/oauth/usage",
+            "/api/claude_code/policy_limits",
+            "/api/rate-limits"
+        ],
+        environmentTokenNames: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"],
+        keychainItems: [
+            KeychainCredentialConfig(service: ".claudeAiOauth"),
+            KeychainCredentialConfig(service: "Claude Code"),
+            KeychainCredentialConfig(service: "Claude")
+        ],
+        headers: ["Accept": "application/json"]
+    )
+
+    static func codexDefault(authPaths: [String]) -> DirectQuotaConfig {
+        DirectQuotaConfig(
+            authPaths: authPaths,
+            accessTokenPath: "tokens.access_token",
+            accountIDPath: "tokens.account_id",
+            baseURL: "https://chatgpt.com/backend-api",
+            quotaPath: "/api/codex/usage",
+            quotaPaths: [
+                "/api/codex/usage",
+                "/codex/usage",
+                "/wham/usage"
+            ],
+            headers: ["Accept": "application/json"]
+        )
+    }
+
+    static func defaults(for account: AccountConfig) -> DirectQuotaConfig? {
+        switch account.provider {
+        case .claude:
+            return .claudeDefault
+        case .codex:
+            if account.id == "codex-b" {
+                return .codexDefault(
+                    authPaths: [
+                        "~/Library/Application Support/Tapirs/codex-b-auth.json",
+                        "~/.codex-b/auth.json"
+                    ]
+                )
+            }
+
+            return .codexDefault(authPaths: ["~/.codex/auth.json"])
+        case .localSnapshot, .mock:
+            return nil
+        }
+    }
+
+    func overlaying(_ base: DirectQuotaConfig) -> DirectQuotaConfig {
+        DirectQuotaConfig(
+            authPath: authPath ?? base.authPath,
+            authPaths: authPaths ?? base.authPaths,
+            metadataPath: metadataPath ?? base.metadataPath,
+            accessTokenPath: accessTokenPath ?? base.accessTokenPath,
+            accountIDPath: accountIDPath ?? base.accountIDPath,
+            organizationIDPath: organizationIDPath ?? base.organizationIDPath,
+            baseURL: baseURL ?? base.baseURL,
+            quotaPath: quotaPath ?? base.quotaPath,
+            quotaPaths: quotaPaths ?? base.quotaPaths,
+            environmentTokenNames: environmentTokenNames ?? base.environmentTokenNames,
+            keychainItems: keychainItems ?? base.keychainItems,
+            headers: (base.headers ?? [:]).merging(headers ?? [:]) { _, override in override }
+        )
     }
 }
 

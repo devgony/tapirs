@@ -1,0 +1,173 @@
+import Foundation
+
+public struct AuthenticatedQuotaProvider: QuotaProvider {
+    private let credentialResolver: DirectCredentialResolver
+
+    public init() {
+        self.credentialResolver = DirectCredentialResolver()
+    }
+
+    init(credentialResolver: DirectCredentialResolver = DirectCredentialResolver()) {
+        self.credentialResolver = credentialResolver
+    }
+
+    public func quota(for account: AccountConfig, now: Date = Date()) async -> AccountQuota {
+        guard let directConfig = directConfig(for: account) else {
+            return unknownAccount(
+                account,
+                observedAt: now,
+                errorMessage: "No direct quota source configured"
+            )
+        }
+
+        let credentials = credentialResolver.credentials(for: account, config: directConfig)
+
+        guard let accessToken = credentials.accessToken, accessToken.isEmpty == false else {
+            return unknownAccount(
+                account,
+                observedAt: now,
+                errorMessage: credentials.resolutionError ?? "No OAuth token found"
+            )
+        }
+
+        let urls = endpointURLs(config: directConfig, credentials: credentials)
+
+        guard urls.isEmpty == false else {
+            return unknownAccount(
+                account,
+                observedAt: now,
+                errorMessage: "Quota endpoint is not configured"
+            )
+        }
+
+        var lastErrorMessage = "Could not refresh quota"
+
+        for url in urls {
+            var request = URLRequest(url: url)
+            request.httpMethod = "GET"
+            request.timeoutInterval = 20
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            request.setValue("Tapirs/0.1", forHTTPHeaderField: "User-Agent")
+
+            for (header, value) in directConfig.headers ?? [:] {
+                request.setValue(value, forHTTPHeaderField: header)
+            }
+
+            if account.provider == .codex, let accountID = credentials.accountID, accountID.isEmpty == false {
+                request.setValue(accountID, forHTTPHeaderField: "ChatGPT-Account-Id")
+            }
+
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    lastErrorMessage = "Invalid quota response"
+                    continue
+                }
+
+                guard (200..<300).contains(httpResponse.statusCode) else {
+                    lastErrorMessage = "Usage endpoint returned HTTP \(httpResponse.statusCode)"
+                    continue
+                }
+
+                let parsed = try FlexibleQuotaParser.parse(data: data, account: account, observedAt: now)
+
+                guard parsed.parsedWindowCount > 0 else {
+                    lastErrorMessage = "No quota windows found"
+                    continue
+                }
+
+                return AccountQuota(
+                    id: account.id,
+                    displayName: account.displayName,
+                    provider: account.provider,
+                    windows: parsed.windows,
+                    errorMessage: nil
+                )
+            } catch {
+                lastErrorMessage = "Could not refresh quota"
+            }
+        }
+
+        return unknownAccount(
+            account,
+            observedAt: now,
+            errorMessage: lastErrorMessage
+        )
+    }
+
+    private func directConfig(for account: AccountConfig) -> DirectQuotaConfig? {
+        let defaultConfig = DirectQuotaConfig.defaults(for: account)
+
+        if let direct = account.direct, let defaultConfig {
+            return direct.overlaying(defaultConfig)
+        }
+
+        return account.direct ?? defaultConfig
+    }
+
+    private func endpointURLs(config: DirectQuotaConfig, credentials: DirectCredentials) -> [URL] {
+        guard let baseURL = config.baseURL else {
+            return []
+        }
+
+        let paths = endpointPaths(config: config)
+
+        return paths.compactMap { quotaPath in
+            var path = quotaPath
+
+            if path.contains(":orgUUID") {
+                guard let organizationID = credentials.organizationID, organizationID.isEmpty == false else {
+                    return nil
+                }
+
+                path = path.replacingOccurrences(of: ":orgUUID", with: organizationID)
+            }
+
+            if path.hasPrefix("https://") || path.hasPrefix("http://") {
+                return URL(string: path)
+            }
+
+            let normalizedBase = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let normalizedPath = path.hasPrefix("/") ? path : "/\(path)"
+            return URL(string: normalizedBase + normalizedPath)
+        }
+    }
+
+    private func endpointPaths(config: DirectQuotaConfig) -> [String] {
+        var paths = config.quotaPaths ?? []
+
+        if let quotaPath = config.quotaPath {
+            paths.insert(quotaPath, at: 0)
+        }
+
+        var seen = Set<String>()
+        return paths.filter { seen.insert($0).inserted }
+    }
+
+    private func unknownAccount(
+        _ account: AccountConfig,
+        observedAt: Date,
+        errorMessage: String
+    ) -> AccountQuota {
+        let windows = QuotaWindowKind.allCases.map { kind in
+            QuotaWindowSample(
+                accountID: account.id,
+                accountDisplayName: account.displayName,
+                provider: account.provider,
+                kind: kind,
+                remainingPercent: nil,
+                observedAt: observedAt,
+                errorMessage: errorMessage
+            )
+        }
+
+        return AccountQuota(
+            id: account.id,
+            displayName: account.displayName,
+            provider: account.provider,
+            windows: windows,
+            errorMessage: errorMessage
+        )
+    }
+}

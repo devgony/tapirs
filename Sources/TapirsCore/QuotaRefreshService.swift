@@ -2,15 +2,18 @@ import Foundation
 
 public struct QuotaRefreshService: Sendable {
     public var config: TapirsConfig
+    public var authenticatedProvider: AuthenticatedQuotaProvider
     public var localSnapshotProvider: LocalSnapshotProvider
     public var mockProvider: MockQuotaProvider
 
     public init(
         config: TapirsConfig,
+        authenticatedProvider: AuthenticatedQuotaProvider = AuthenticatedQuotaProvider(),
         localSnapshotProvider: LocalSnapshotProvider = LocalSnapshotProvider(),
         mockProvider: MockQuotaProvider = MockQuotaProvider()
     ) {
         self.config = config
+        self.authenticatedProvider = authenticatedProvider
         self.localSnapshotProvider = localSnapshotProvider
         self.mockProvider = mockProvider
     }
@@ -19,9 +22,17 @@ public struct QuotaRefreshService: Sendable {
         var accounts: [AccountQuota] = []
 
         for account in config.accounts where account.enabled {
-            let provider: any QuotaProvider = account.provider == .mock
-                ? mockProvider
-                : localSnapshotProvider
+            let provider: any QuotaProvider
+
+            switch account.provider {
+            case .claude, .codex:
+                provider = authenticatedProvider
+            case .localSnapshot:
+                provider = localSnapshotProvider
+            case .mock:
+                provider = mockProvider
+            }
+
             let quota = await provider.quota(for: account, now: now)
             accounts.append(quota)
         }

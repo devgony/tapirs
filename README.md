@@ -6,7 +6,7 @@ Tapirs is a tiny native macOS menu bar app for watching AI coding quota limits.
 
 It is designed for one focused job: show the most constrained quota across one Claude Code account and two Codex accounts, then reveal the full 5-hour and weekly breakdown when clicked.
 
-Status: local-snapshot MVP implementation.
+Status: direct-auth MVP implementation.
 
 ## Why Tapirs
 
@@ -106,22 +106,33 @@ Notifications should be sent when a quota window first crosses warning, critical
 
 ### Claude Code
 
-Tapirs should read Claude Code account quota from the OAuth credentials Claude Code stores in the macOS Keychain, then fetch server-side usage data.
+Tapirs reads Claude account quota with locally available OAuth credentials, then fetches server-side usage data with `URLSession`.
 
-This is preferred because Claude plan limits can be shared across Claude Code, Claude Desktop, and claude.ai.
+The default lookup order is:
+
+- `CLAUDE_CODE_OAUTH_TOKEN`
+- `ANTHROPIC_AUTH_TOKEN`
+- `~/Library/Application Support/Tapirs/claude-auth.json`
+- configured macOS Keychain service names
+
+Claude account metadata such as organization UUID is read from `~/.claude.json` when needed.
 
 ### Codex
 
-Tapirs should track two Codex accounts. Codex does not currently provide the same simple public usage API boundary, so the MVP should start with account-specific quota snapshots.
+Tapirs tracks two Codex accounts by reading Codex auth JSON files directly and calling ChatGPT/Codex usage endpoints.
 
-Possible sources:
+The default paths are:
 
-- CodexBar-compatible local quota snapshots
-- Codex local session logs containing rate limit events
-- Codex app local SQLite/header snapshots
-- A small Tapirs-managed account snapshot format
+- Codex A: `~/.codex/auth.json`
+- Codex B: `~/Library/Application Support/Tapirs/codex-b-auth.json`, then `~/.codex-b/auth.json`
 
-The first implementation should favor the most reliable local snapshot source and clearly show when Codex data is stale.
+For Codex B, create a second Codex auth home and log in there:
+
+```sh
+CODEX_HOME="$HOME/.codex-b" codex login
+```
+
+Tapirs reads `tokens.access_token` and `tokens.account_id` from those auth files. The account id is sent as `ChatGPT-Account-Id`.
 
 ## Privacy
 
@@ -176,12 +187,12 @@ The full Korean PRD is available in [tapirs-prd.md](./tapirs-prd.md).
 
 ## Current Implementation
 
-The repository now contains a Swift Package with two targets:
+The repository contains a Swift Package with two targets:
 
-- `TapirsCore`: quota models, config loading, local snapshot parsing, threshold calculation, and notification dedupe policy
+- `TapirsCore`: quota models, config loading, direct auth resolution, usage response parsing, local snapshot parsing, threshold calculation, and notification dedupe policy
 - `Tapirs`: AppKit menu bar app with an `NSStatusItem`, SwiftUI popover, refresh timer, macOS notifications, and launch-at-login hook
 
-The first provider reads local JSON quota snapshots for Claude, Codex A, and Codex B. This keeps the MVP useful without storing or printing OAuth tokens. Direct Claude/Codex endpoint integration can be added behind the same provider boundary after the exact quota sources are verified.
+The default `claude` and `codex` providers make direct authenticated requests. The `localSnapshot` provider still exists for debugging or fallback config, but it is no longer the default data source.
 
 ## Build and Test
 
@@ -220,14 +231,43 @@ On first launch, Tapirs creates:
 The default config tracks:
 
 ```text
-~/Library/Application Support/Tapirs/claude-quota.json
-~/Library/Application Support/Tapirs/codex-a-quota.json
-~/Library/Application Support/Tapirs/codex-b-quota.json
+Claude   direct OAuth usage lookup
+Codex A  ~/.codex/auth.json
+Codex B  ~/Library/Application Support/Tapirs/codex-b-auth.json or ~/.codex-b/auth.json
 ```
 
 An example config is available at `Examples/tapirs-config.json`.
 
+To force a snapshot-only account, set that account's `provider` to `localSnapshot` and set `snapshotPath`.
+
+## Direct Auth Config
+
+Each account can override its direct connection settings:
+
+```json
+{
+  "provider": "codex",
+  "direct": {
+    "authPaths": [
+      "~/.codex/auth.json"
+    ],
+    "accessTokenPath": "tokens.access_token",
+    "accountIDPath": "tokens.account_id",
+    "baseURL": "https://chatgpt.com/backend-api",
+    "quotaPaths": [
+      "/api/codex/usage",
+      "/codex/usage",
+      "/wham/usage"
+    ]
+  }
+}
+```
+
+Tapirs never prints tokens, refresh tokens, cookies, or API keys. Endpoint failures are shown as safe status text such as `No OAuth token found` or `Usage endpoint returned HTTP 403`.
+
 ## Snapshot Format
+
+Snapshot files are optional and are used only when an account uses `provider: "localSnapshot"`.
 
 Each account snapshot can use this shape:
 

@@ -1,6 +1,37 @@
 {
   "accounts" : [
     {
+      "direct" : {
+        "accessTokenPath" : "accessToken",
+        "authPath" : "~/Library/Application Support/Tapirs/claude-auth.json",
+        "baseURL" : "https://claude.ai",
+        "environmentTokenNames" : [
+          "CLAUDE_CODE_OAUTH_TOKEN",
+          "ANTHROPIC_AUTH_TOKEN"
+        ],
+        "headers" : {
+          "Accept" : "application/json"
+        },
+        "keychainItems" : [
+          {
+            "service" : ".claudeAiOauth"
+          },
+          {
+            "service" : "Claude Code"
+          },
+          {
+            "service" : "Claude"
+          }
+        ],
+        "metadataPath" : "~/.claude.json",
+        "organizationIDPath" : "oauthAccount.organizationUuid",
+        "quotaPath" : "/api/oauth/usage",
+        "quotaPaths" : [
+          "/api/oauth/usage",
+          "/api/claude_code/policy_limits",
+          "/api/rate-limits"
+        ]
+      },
       "displayName" : "Claude",
       "enabled" : true,
       "id" : "claude",
@@ -8,6 +39,23 @@
       "snapshotPath" : "~/Library/Application Support/Tapirs/claude-quota.json"
     },
     {
+      "direct" : {
+        "accessTokenPath" : "tokens.access_token",
+        "accountIDPath" : "tokens.account_id",
+        "authPaths" : [
+          "~/.codex/auth.json"
+        ],
+        "baseURL" : "https://chatgpt.com/backend-api",
+        "headers" : {
+          "Accept" : "application/json"
+        },
+        "quotaPath" : "/api/codex/usage",
+        "quotaPaths" : [
+          "/api/codex/usage",
+          "/codex/usage",
+          "/wham/usage"
+        ]
+      },
       "displayName" : "Codex A",
       "enabled" : true,
       "id" : "codex-a",
@@ -15,6 +63,24 @@
       "snapshotPath" : "~/Library/Application Support/Tapirs/codex-a-quota.json"
     },
     {
+      "direct" : {
+        "accessTokenPath" : "tokens.access_token",
+        "accountIDPath" : "tokens.account_id",
+        "authPaths" : [
+          "~/Library/Application Support/Tapirs/codex-b-auth.json",
+          "~/.codex-b/auth.json"
+        ],
+        "baseURL" : "https://chatgpt.com/backend-api",
+        "headers" : {
+          "Accept" : "application/json"
+        },
+        "quotaPath" : "/api/codex/usage",
+        "quotaPaths" : [
+          "/api/codex/usage",
+          "/codex/usage",
+          "/wham/usage"
+        ]
+      },
       "displayName" : "Codex B",
       "enabled" : true,
       "id" : "codex-b",

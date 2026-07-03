@@ -1,0 +1,122 @@
+import XCTest
+@testable import TapirsCore
+
+final class FlexibleQuotaParserTests: XCTestCase {
+    func testParsesCodexRateLimits() throws {
+        let data = """
+        {
+          "rateLimits": [
+            {
+              "limitId": "session",
+              "limitName": "Current session",
+              "usedPercent": 91,
+              "windowDurationMins": 300,
+              "resetsAt": "2026-07-04T20:05:00Z"
+            },
+            {
+              "limitId": "weekly",
+              "limitName": "Current week",
+              "usedPercent": 69,
+              "windowDurationMins": 10080,
+              "resetsAt": "2026-07-10T00:00:00Z"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "codex-a", provider: .codex, displayName: "Codex A")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(parsed.parsedWindowCount, 2)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fiveHour }?.remainingPercent, 9)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 31)
+        XCTAssertNotNil(parsed.windows.first { $0.kind == .fiveHour }?.resetAt)
+    }
+
+    func testParsesClaudeRateLimits() throws {
+        let data = """
+        {
+          "rate_limits": [
+            {
+              "rateLimitType": "five_hour",
+              "remainingPercent": 82,
+              "resetsAt": "2026-07-04T14:20:00Z"
+            },
+            {
+              "rateLimitType": "seven_day_sonnet",
+              "remainingPercent": 41,
+              "resetsAt": "2026-07-08T00:00:00Z"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "claude", provider: .claude, displayName: "Claude")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(parsed.parsedWindowCount, 2)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fiveHour }?.remainingPercent, 82)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 41)
+    }
+
+    func testParsesCodexRateLimitsByLimitID() throws {
+        let data = """
+        {
+          "rateLimitsByLimitId": {
+            "window_5h": {
+              "used_percent": 10,
+              "resets_at": "2026-07-04T15:00:00Z"
+            },
+            "window_1w": {
+              "used_percent": 25,
+              "resets_at": "2026-07-09T00:00:00Z"
+            }
+          }
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "codex-b", provider: .codex, displayName: "Codex B")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fiveHour }?.remainingPercent, 90)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 75)
+    }
+
+    func testParsesMillisecondResetTimestamp() throws {
+        let data = """
+        {
+          "rateLimits": [
+            {
+              "limitId": "session",
+              "remainingPercent": 50,
+              "resetsAt": 1783180800000
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "codex-a", provider: .codex, displayName: "Codex A")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(
+            parsed.windows.first { $0.kind == .fiveHour }?.resetAt,
+            Date(timeIntervalSince1970: 1_783_180_800)
+        )
+    }
+}
