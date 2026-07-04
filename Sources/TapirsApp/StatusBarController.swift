@@ -82,7 +82,7 @@ final class StatusBarController: NSObject {
         }
 
         let remaining = snapshot.lowestRemainingPercent
-        let title = remaining.map { String(format: "T %02d", $0) } ?? "T --"
+        let title = remaining.map { String(format: "%02d", $0) } ?? "--"
         let level = QuotaLevel.level(for: remaining, thresholds: config.thresholds)
         let color = statusColor(for: level)
         let font = NSFont.monospacedDigitSystemFont(

@@ -13,7 +13,7 @@ enum FlexibleQuotaParser {
 
     static func parse(object: Any, account: AccountConfig, observedAt: Date) -> ParsedQuotaWindows {
         let candidates = collectCandidates(in: object, context: [], observedAt: observedAt)
-        let windows = QuotaWindowKind.allCases.map { kind in
+        let windows = QuotaWindowKind.defaultKinds(for: account.provider).map { kind in
             makeWindow(
                 kind: kind,
                 candidates: candidates,
@@ -196,7 +196,8 @@ enum FlexibleQuotaParser {
                 "used_percentage",
                 "utilization",
                 "utilizationPercent",
-                "utilization_percent"
+                "utilization_percent",
+                "percent"
             ]
         ), let used = percent(from: value) {
             return 100 - used
@@ -248,6 +249,10 @@ enum FlexibleQuotaParser {
         from dictionary: [String: Any],
         context: [String]
     ) -> QuotaWindowKind? {
+        if containsNormalizedText("fable", in: dictionary) {
+            return .fable
+        }
+
         if let seconds = numberValue(
             in: dictionary,
             keys: [
@@ -308,7 +313,11 @@ enum FlexibleQuotaParser {
             "limit_id",
             "limitName",
             "limit_name",
+            "kind",
+            "group",
             "name",
+            "displayName",
+            "display_name",
             "type",
             "window",
             "duration"
@@ -343,6 +352,22 @@ enum FlexibleQuotaParser {
         }
 
         return nil
+    }
+
+    private static func containsNormalizedText(_ needle: String, in value: Any) -> Bool {
+        if let string = JSONPath.string(from: value) {
+            return normalize(string).contains(needle)
+        }
+
+        if let dictionary = value as? [String: Any] {
+            return dictionary.values.contains { containsNormalizedText(needle, in: $0) }
+        }
+
+        if let array = value as? [Any] {
+            return array.contains { containsNormalizedText(needle, in: $0) }
+        }
+
+        return false
     }
 
     private static func value(in dictionary: [String: Any], keys: [String]) -> Any? {

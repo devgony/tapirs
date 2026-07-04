@@ -105,6 +105,42 @@ final class FlexibleQuotaParserTests: XCTestCase {
         )
     }
 
+    func testParsesClaudeFableScopedLimit() throws {
+        let data = """
+        {
+          "limits": [
+            {
+              "kind": "weekly_scoped",
+              "group": "weekly",
+              "percent": 3,
+              "severity": "normal",
+              "resets_at": "2026-07-07T10:00:00.365523+00:00",
+              "scope": {
+                "model": {
+                  "display_name": "Fable"
+                },
+                "surface": null
+              },
+              "is_active": false
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "claude", provider: .claude, displayName: "Claude")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(parsed.parsedWindowCount, 1)
+        XCTAssertEqual(parsed.windows.map(\.kind), [.fiveHour, .weekly, .fable])
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fable }?.remainingPercent, 97)
+        XCTAssertNil(parsed.windows.first { $0.kind == .fiveHour }?.remainingPercent)
+        XCTAssertNil(parsed.windows.first { $0.kind == .weekly }?.remainingPercent)
+    }
+
     func testParsesCodexRateLimitsByLimitID() throws {
         let data = """
         {

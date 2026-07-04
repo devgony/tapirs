@@ -31,7 +31,7 @@ public struct LocalSnapshotProvider: QuotaProvider {
             let document = try ConfigManager.decoder.decode(QuotaSnapshotDocument.self, from: data)
             let observedAt = document.observedAt ?? now
 
-            let windows = QuotaWindowKind.allCases.map { kind in
+            let windows = QuotaWindowKind.defaultKinds(for: account.provider).map { kind in
                 makeWindow(
                     account: account,
                     kind: kind,
@@ -91,7 +91,7 @@ public struct LocalSnapshotProvider: QuotaProvider {
         observedAt: Date,
         errorMessage: String
     ) -> AccountQuota {
-        let windows = QuotaWindowKind.allCases.map { kind in
+        let windows = QuotaWindowKind.defaultKinds(for: account.provider).map { kind in
             QuotaWindowSample(
                 accountID: account.id,
                 accountDisplayName: account.displayName,
@@ -158,6 +158,7 @@ struct QuotaSnapshotDocument: Decodable {
     var quotas: [String: QuotaWindowDocument]
     var fiveHour: QuotaWindowDocument?
     var weekly: QuotaWindowDocument?
+    var fable: QuotaWindowDocument?
 
     enum CodingKeys: String, CodingKey {
         case displayName
@@ -168,6 +169,7 @@ struct QuotaSnapshotDocument: Decodable {
         case fiveHour
         case five_hour
         case weekly
+        case fable
         case fiveHourRaw = "5h"
         case weeklyRaw = "1w"
     }
@@ -185,6 +187,7 @@ struct QuotaSnapshotDocument: Decodable {
             ?? container.decodeIfPresent(QuotaWindowDocument.self, forKey: .fiveHourRaw)
         weekly = try container.decodeIfPresent(QuotaWindowDocument.self, forKey: .weekly)
             ?? container.decodeIfPresent(QuotaWindowDocument.self, forKey: .weeklyRaw)
+        fable = try container.decodeIfPresent(QuotaWindowDocument.self, forKey: .fable)
     }
 
     func window(for kind: QuotaWindowKind) -> QuotaWindowDocument? {
@@ -199,6 +202,8 @@ struct QuotaSnapshotDocument: Decodable {
             return fiveHour
         case .weekly:
             return weekly
+        case .fable:
+            return fable
         }
     }
 }

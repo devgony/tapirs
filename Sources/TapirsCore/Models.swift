@@ -3,10 +3,27 @@ import Foundation
 public enum QuotaWindowKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case fiveHour = "5h"
     case weekly = "1w"
+    case fable
 
     public var id: String { rawValue }
 
-    public var displayName: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .fiveHour, .weekly:
+            return rawValue
+        case .fable:
+            return "Fable"
+        }
+    }
+
+    static func defaultKinds(for provider: QuotaProviderKind) -> [QuotaWindowKind] {
+        switch provider {
+        case .claude:
+            return [.fiveHour, .weekly, .fable]
+        case .codex, .localSnapshot, .mock:
+            return [.fiveHour, .weekly]
+        }
+    }
 
     var alternateKeys: [String] {
         switch self {
@@ -14,6 +31,8 @@ public enum QuotaWindowKind: String, Codable, CaseIterable, Identifiable, Sendab
             return ["5h", "fiveHour", "five_hour", "five-hour", "fiveHourLimit"]
         case .weekly:
             return ["1w", "weekly", "week", "oneWeek", "one_week", "weeklyLimit"]
+        case .fable:
+            return ["fable", "claudeFable", "claude_fable", "fableLimit", "fable_limit"]
         }
     }
 }

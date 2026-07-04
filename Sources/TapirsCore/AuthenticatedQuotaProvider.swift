@@ -172,7 +172,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
         observedAt: Date,
         errorMessage: String
     ) -> AccountQuota {
-        let windows = QuotaWindowKind.allCases.map { kind in
+        let windows = QuotaWindowKind.defaultKinds(for: account.provider).map { kind in
             QuotaWindowSample(
                 accountID: account.id,
                 accountDisplayName: account.displayName,
