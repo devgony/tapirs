@@ -94,6 +94,74 @@ final class FlexibleQuotaParserTests: XCTestCase {
         XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 75)
     }
 
+    func testParsesCodexWhamUsageWindows() throws {
+        let data = """
+        {
+          "rate_limit": {
+            "allowed": true,
+            "limit_reached": false,
+            "primary_window": {
+              "used_percent": 38,
+              "limit_window_seconds": 18000,
+              "reset_after_seconds": 11704,
+              "reset_at": 1783186729
+            },
+            "secondary_window": {
+              "used_percent": 28,
+              "limit_window_seconds": 604800,
+              "reset_after_seconds": 351589,
+              "reset_at": 1783526614
+            }
+          }
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "codex-a", provider: .codex, displayName: "Codex A")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(parsed.parsedWindowCount, 2)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fiveHour }?.remainingPercent, 62)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 72)
+        XCTAssertEqual(
+            parsed.windows.first { $0.kind == .fiveHour }?.resetAt,
+            Date(timeIntervalSince1970: 1_783_186_729)
+        )
+    }
+
+    func testCalculatesRemainingPercentFromUsageAndLimits() throws {
+        let data = """
+        {
+          "rate_limits": {
+            "five_hour": {
+              "current_usage": 12,
+              "max_usage": 48,
+              "resets_at": "2026-07-04T14:20:00Z"
+            },
+            "seven_day": {
+              "remaining": 125,
+              "limit": 500,
+              "resets_at": "2026-07-08T00:00:00Z"
+            }
+          }
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "claude", provider: .claude, displayName: "Claude")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(parsed.parsedWindowCount, 2)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fiveHour }?.remainingPercent, 75)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 25)
+    }
+
     func testParsesMillisecondResetTimestamp() throws {
         let data = """
         {

@@ -330,11 +330,11 @@ public extension DirectQuotaConfig {
             idTokenPath: "tokens.id_token",
             accountIDPath: "tokens.account_id",
             baseURL: "https://chatgpt.com/backend-api",
-            quotaPath: "/api/codex/usage",
+            quotaPath: "/wham/usage",
             quotaPaths: [
+                "/wham/usage",
                 "/api/codex/usage",
-                "/codex/usage",
-                "/wham/usage"
+                "/codex/usage"
             ],
             headers: ["Accept": "application/json"],
             oauth: OAuthProviderConfig(

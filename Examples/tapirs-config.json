@@ -95,11 +95,11 @@
           ],
           "tokenURL" : "https://auth.openai.com/oauth/token"
         },
-        "quotaPath" : "/api/codex/usage",
+        "quotaPath" : "/wham/usage",
         "quotaPaths" : [
+          "/wham/usage",
           "/api/codex/usage",
-          "/codex/usage",
-          "/wham/usage"
+          "/codex/usage"
         ],
         "refreshTokenPath" : "tokens.refresh_token"
       },
@@ -143,11 +143,11 @@
           ],
           "tokenURL" : "https://auth.openai.com/oauth/token"
         },
-        "quotaPath" : "/api/codex/usage",
+        "quotaPath" : "/wham/usage",
         "quotaPaths" : [
+          "/wham/usage",
           "/api/codex/usage",
-          "/codex/usage",
-          "/wham/usage"
+          "/codex/usage"
         ],
         "refreshTokenPath" : "tokens.refresh_token"
       },
