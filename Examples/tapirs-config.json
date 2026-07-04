@@ -4,7 +4,7 @@
       "direct" : {
         "accessTokenPath" : "accessToken",
         "authPath" : "~/Library/Application Support/Tapirs/claude-auth.json",
-        "baseURL" : "https://claude.ai",
+        "baseURL" : "https://api.anthropic.com",
         "expiresAtPath" : "expiresAt",
         "environmentTokenNames" : [
           "CLAUDE_CODE_OAUTH_TOKEN",

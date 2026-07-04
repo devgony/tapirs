@@ -288,7 +288,7 @@ public extension DirectQuotaConfig {
         idTokenPath: "idToken",
         expiresAtPath: "expiresAt",
         organizationIDPath: "oauthAccount.organizationUuid",
-        baseURL: "https://claude.ai",
+        baseURL: "https://api.anthropic.com",
         quotaPath: "/api/oauth/usage",
         quotaPaths: [
             "/api/oauth/usage",
@@ -382,7 +382,9 @@ public extension DirectQuotaConfig {
     }
 
     func overlaying(_ base: DirectQuotaConfig) -> DirectQuotaConfig {
-        DirectQuotaConfig(
+        let resolvedBaseURL = isKnownStaleClaudeQuotaBaseURL ? base.baseURL : baseURL ?? base.baseURL
+
+        return DirectQuotaConfig(
             authPath: authPath ?? base.authPath,
             authPaths: authPaths ?? base.authPaths,
             metadataPath: metadataPath ?? base.metadataPath,
@@ -392,7 +394,7 @@ public extension DirectQuotaConfig {
             expiresAtPath: expiresAtPath ?? base.expiresAtPath,
             accountIDPath: accountIDPath ?? base.accountIDPath,
             organizationIDPath: organizationIDPath ?? base.organizationIDPath,
-            baseURL: baseURL ?? base.baseURL,
+            baseURL: resolvedBaseURL,
             quotaPath: quotaPath ?? base.quotaPath,
             quotaPaths: quotaPaths ?? base.quotaPaths,
             environmentTokenNames: environmentTokenNames ?? base.environmentTokenNames,
@@ -400,6 +402,10 @@ public extension DirectQuotaConfig {
             headers: (base.headers ?? [:]).merging(headers ?? [:]) { _, override in override },
             oauth: OAuthProviderConfig.resolved(override: oauth, base: base.oauth)
         )
+    }
+
+    private var isKnownStaleClaudeQuotaBaseURL: Bool {
+        baseURL == "https://claude.ai"
     }
 }
 

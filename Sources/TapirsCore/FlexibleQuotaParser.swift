@@ -193,7 +193,10 @@ enum FlexibleQuotaParser {
                 "percentUsed",
                 "percent_used",
                 "usedPercentage",
-                "used_percentage"
+                "used_percentage",
+                "utilization",
+                "utilizationPercent",
+                "utilization_percent"
             ]
         ), let used = percent(from: value) {
             return 100 - used

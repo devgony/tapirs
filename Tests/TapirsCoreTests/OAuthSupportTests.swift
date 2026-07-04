@@ -313,6 +313,20 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(oauth.tokenRequestFormat, .json)
     }
 
+    func testStaleClaudeQuotaBaseURLIsReplaced() throws {
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude",
+            direct: DirectQuotaConfig(
+                baseURL: "https://claude.ai"
+            )
+        )
+        let direct = try XCTUnwrap(account.resolvedDirectConfig)
+
+        XCTAssertEqual(direct.baseURL, "https://api.anthropic.com")
+    }
+
     func testParsesTokenResponse() throws {
         let data = """
         {

@@ -67,6 +67,44 @@ final class FlexibleQuotaParserTests: XCTestCase {
         XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 41)
     }
 
+    func testParsesClaudeOAuthUsageUtilization() throws {
+        let data = """
+        {
+          "five_hour": {
+            "utilization": 36.0,
+            "resets_at": "2026-07-04T17:09:59.662457+00:00",
+            "limit_dollars": null,
+            "used_dollars": null,
+            "remaining_dollars": null
+          },
+          "seven_day": {
+            "utilization": 31.0,
+            "resets_at": "2026-07-07T09:59:59.662477+00:00",
+            "limit_dollars": null,
+            "used_dollars": null,
+            "remaining_dollars": null
+          }
+        }
+        """.data(using: .utf8)!
+        let account = AccountConfig(id: "claude", provider: .claude, displayName: "Claude")
+
+        let parsed = try FlexibleQuotaParser.parse(
+            data: data,
+            account: account,
+            observedAt: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(parsed.parsedWindowCount, 2)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fiveHour }?.remainingPercent, 64)
+        XCTAssertEqual(parsed.windows.first { $0.kind == .weekly }?.remainingPercent, 69)
+        let weeklyReset = try XCTUnwrap(parsed.windows.first { $0.kind == .weekly }?.resetAt)
+        XCTAssertEqual(
+            weeklyReset.timeIntervalSince1970,
+            1_783_418_399.662477,
+            accuracy: 0.001
+        )
+    }
+
     func testParsesCodexRateLimitsByLimitID() throws {
         let data = """
         {
