@@ -104,6 +104,42 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(query["code_challenge_method"], "S256")
     }
 
+    func testManualOAuthCodeParserParsesCallbackURL() {
+        let code = ManualOAuthCodeParser.parse(
+            "https://platform.claude.com/oauth/code/callback?code=auth-code&state=state-value",
+            expectedState: "state-value"
+        )
+
+        XCTAssertEqual(code, ManualOAuthCode(code: "auth-code", state: "state-value"))
+    }
+
+    func testManualOAuthCodeParserParsesCodeAndStateText() {
+        let code = ManualOAuthCodeParser.parse(
+            "auth-code#state-value",
+            expectedState: "state-value"
+        )
+
+        XCTAssertEqual(code, ManualOAuthCode(code: "auth-code", state: "state-value"))
+    }
+
+    func testManualOAuthCodeParserParsesStateBeforeCode() {
+        let code = ManualOAuthCodeParser.parse(
+            "state-value auth-code",
+            expectedState: "state-value"
+        )
+
+        XCTAssertEqual(code, ManualOAuthCode(code: "auth-code", state: "state-value"))
+    }
+
+    func testTokenEndpointErrorDescriptionIncludesBody() {
+        let error = OAuthLoginError.tokenEndpointHTTPStatus(400, "invalid_grant")
+
+        XCTAssertEqual(
+            error.errorDescription,
+            "Token endpoint returned HTTP 400: invalid_grant"
+        )
+    }
+
     func testStaleClaudeOAuthDefaultIsReplaced() throws {
         let account = AccountConfig(
             id: "claude",

@@ -11,7 +11,7 @@ public enum OAuthLoginError: Error, LocalizedError, Sendable {
     case callbackError(String)
     case stateMismatch
     case missingAuthorizationCode
-    case tokenEndpointHTTPStatus(Int)
+    case tokenEndpointHTTPStatus(Int, String?)
     case tokenResponseMissingAccessToken
     case couldNotWriteToken
 
@@ -31,7 +31,10 @@ public enum OAuthLoginError: Error, LocalizedError, Sendable {
             return "OAuth state did not match."
         case .missingAuthorizationCode:
             return "OAuth callback did not include an authorization code."
-        case let .tokenEndpointHTTPStatus(status):
+        case let .tokenEndpointHTTPStatus(status, message):
+            if let message, message.isEmpty == false {
+                return "Token endpoint returned HTTP \(status): \(message)"
+            }
             return "Token endpoint returned HTTP \(status)."
         case .tokenResponseMissingAccessToken:
             return "Token response did not include an access token."
@@ -185,11 +188,14 @@ public struct OAuthLoginService: Sendable {
         let (data, response) = try await URLSession.shared.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
-            throw OAuthLoginError.tokenEndpointHTTPStatus(-1)
+            throw OAuthLoginError.tokenEndpointHTTPStatus(-1, nil)
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
-            throw OAuthLoginError.tokenEndpointHTTPStatus(httpResponse.statusCode)
+            throw OAuthLoginError.tokenEndpointHTTPStatus(
+                httpResponse.statusCode,
+                Self.tokenErrorMessage(from: data)
+            )
         }
 
         return try OAuthTokenParser.parse(data: data, now: now)
@@ -222,14 +228,48 @@ public struct OAuthLoginService: Sendable {
         let (data, response) = try await URLSession.shared.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
-            throw OAuthLoginError.tokenEndpointHTTPStatus(-1)
+            throw OAuthLoginError.tokenEndpointHTTPStatus(-1, nil)
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
-            throw OAuthLoginError.tokenEndpointHTTPStatus(httpResponse.statusCode)
+            throw OAuthLoginError.tokenEndpointHTTPStatus(
+                httpResponse.statusCode,
+                Self.tokenErrorMessage(from: data)
+            )
         }
 
         return try OAuthTokenParser.parse(data: data, now: now)
+    }
+
+    private static func tokenErrorMessage(from data: Data) -> String? {
+        guard let raw = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            raw.isEmpty == false else {
+            return nil
+        }
+
+        if let object = try? JSONSerialization.jsonObject(with: data),
+           let dictionary = object as? [String: Any],
+           let message = JSONPath.firstString(
+               in: dictionary,
+               paths: ["error_description", "error.message", "message", "error"]
+           ) {
+            return truncatedErrorMessage(message)
+        }
+
+        return truncatedErrorMessage(raw)
+    }
+
+    private static func truncatedErrorMessage(_ message: String) -> String {
+        let compact = message
+            .split(whereSeparator: \.isNewline)
+            .joined(separator: " ")
+
+        if compact.count <= 400 {
+            return compact
+        }
+
+        return "\(compact.prefix(400))..."
     }
 
     func saveToken(
@@ -271,6 +311,192 @@ public struct OAuthLoginService: Sendable {
             try data.write(to: url, options: .atomic)
         } catch {
             throw OAuthLoginError.couldNotWriteToken
+        }
+    }
+}
+
+public struct ManualOAuthCode: Equatable, Sendable {
+    public var code: String
+    public var state: String?
+
+    public init(code: String, state: String? = nil) {
+        self.code = code
+        self.state = state
+    }
+}
+
+public enum ManualOAuthCodeParser {
+    public static func parse(_ value: String, expectedState: String? = nil) -> ManualOAuthCode {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let parsed = parseURL(trimmed) {
+            return parsed
+        }
+
+        if let parsed = parseKeyValueText(trimmed) {
+            return parsed
+        }
+
+        if let expectedState,
+           let parsed = parseAroundExpectedState(trimmed, expectedState: expectedState) {
+            return parsed
+        }
+
+        return ManualOAuthCode(code: trimmed, state: nil)
+    }
+
+    private static func parseURL(_ value: String) -> ManualOAuthCode? {
+        guard let components = URLComponents(string: value) else {
+            return nil
+        }
+
+        if let parsed = manualCode(from: components.queryItems) {
+            return parsed
+        }
+
+        guard let fragment = components.fragment else {
+            return nil
+        }
+
+        if let parsed = parseQueryString(fragment) {
+            return parsed
+        }
+
+        if let queryStart = fragment.firstIndex(of: "?") {
+            let query = fragment[fragment.index(after: queryStart)...]
+            return parseQueryString(String(query))
+        }
+
+        return nil
+    }
+
+    private static func parseKeyValueText(_ value: String) -> ManualOAuthCode? {
+        let queryLike = value
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { $0.isEmpty == false }
+            .joined(separator: "&")
+            .replacingOccurrences(of: ";", with: "&")
+
+        if let parsed = parseQueryString(queryLike) {
+            return parsed
+        }
+
+        let code = firstMatch(
+            pattern: #"(?i)\b(?:authorization_code|authorizationcode|code)\b\s*[:=]\s*([^\s&#]+)"#,
+            in: value
+        )
+        let state = firstMatch(
+            pattern: #"(?i)\bstate\b\s*[:=]\s*([^\s&#]+)"#,
+            in: value
+        )
+
+        guard let code, code.isEmpty == false else {
+            return nil
+        }
+
+        return ManualOAuthCode(code: code, state: state)
+    }
+
+    private static func parseAroundExpectedState(
+        _ value: String,
+        expectedState: String
+    ) -> ManualOAuthCode? {
+        guard expectedState.isEmpty == false else {
+            return nil
+        }
+
+        var separators = CharacterSet.whitespacesAndNewlines
+        separators.insert(charactersIn: "#:;,")
+
+        let tokens = value
+            .components(separatedBy: separators)
+            .map { token in
+                token.trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+            }
+            .filter { $0.isEmpty == false }
+
+        guard let stateIndex = tokens.firstIndex(of: expectedState) else {
+            return nil
+        }
+
+        let code: String?
+        if stateIndex > tokens.startIndex,
+           isLabel(tokens[tokens.index(before: stateIndex)]) == false {
+            code = tokens[tokens.index(before: stateIndex)]
+        } else if tokens.index(after: stateIndex) < tokens.endIndex,
+                  isLabel(tokens[tokens.index(after: stateIndex)]) == false {
+            code = tokens[tokens.index(after: stateIndex)]
+        } else {
+            code = tokens.first { token in
+                token != expectedState && isLabel(token) == false
+            }
+        }
+
+        guard let code, code.isEmpty == false else {
+            return nil
+        }
+
+        return ManualOAuthCode(code: code, state: expectedState)
+    }
+
+    private static func parseQueryString(_ value: String) -> ManualOAuthCode? {
+        guard value.contains("="),
+              let components = URLComponents(string: "tapirs://manual?\(value)") else {
+            return nil
+        }
+
+        return manualCode(from: components.queryItems)
+    }
+
+    private static func manualCode(from queryItems: [URLQueryItem]?) -> ManualOAuthCode? {
+        guard let queryItems else {
+            return nil
+        }
+
+        let code = queryItems.first { item in
+            isCodeKey(item.name)
+        }?.value
+        let state = queryItems.first { item in
+            item.name.caseInsensitiveCompare("state") == .orderedSame
+        }?.value
+
+        guard let code, code.isEmpty == false else {
+            return nil
+        }
+
+        return ManualOAuthCode(code: code, state: state)
+    }
+
+    private static func firstMatch(pattern: String, in value: String) -> String? {
+        guard let expression = try? NSRegularExpression(pattern: pattern) else {
+            return nil
+        }
+
+        let range = NSRange(value.startIndex..<value.endIndex, in: value)
+        guard let match = expression.firstMatch(in: value, range: range),
+              match.numberOfRanges > 1,
+              let matchRange = Range(match.range(at: 1), in: value) else {
+            return nil
+        }
+
+        return String(value[matchRange])
+    }
+
+    private static func isCodeKey(_ value: String) -> Bool {
+        switch value.lowercased() {
+        case "code", "authorization_code", "authorizationcode":
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func isLabel(_ value: String) -> Bool {
+        switch value.lowercased() {
+        case "code", "authorization", "authorization_code", "authorizationcode", "state":
+            return true
+        default:
+            return false
         }
     }
 }

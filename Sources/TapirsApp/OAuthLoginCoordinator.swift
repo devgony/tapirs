@@ -69,26 +69,38 @@ struct OAuthLoginCoordinator {
             throw OAuthLoginError.couldNotOpenBrowser
         }
 
-        let code = try promptForAuthorizationCode(account: account)
+        let manualCode = try promptForAuthorizationCode(
+            account: account,
+            expectedState: preparation.state
+        )
+
+        if let state = manualCode.state, state != preparation.state {
+            throw OAuthLoginError.stateMismatch
+        }
+
         let token = try await service.exchangeCode(
             account: account,
-            code: code,
+            code: manualCode.code,
             redirectURI: preparation.redirectURI,
             codeVerifier: preparation.codeVerifier
         )
         try service.saveToken(token, for: account)
     }
 
-    private func promptForAuthorizationCode(account: AccountConfig) throws -> String {
+    private func promptForAuthorizationCode(
+        account: AccountConfig,
+        expectedState: String
+    ) throws -> ManualOAuthCode {
         let alert = NSAlert()
         alert.messageText = "Paste \(account.displayName) authorization code"
         alert.informativeText = "Complete the browser sign-in, copy the code from the Claude page, then paste it here."
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Cancel")
 
-        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
+        let input = PasteFriendlyTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 24))
         input.placeholderString = "Authorization code"
         alert.accessoryView = input
+        alert.window.initialFirstResponder = input
 
         let response = alert.runModal()
 
@@ -96,24 +108,55 @@ struct OAuthLoginCoordinator {
             throw OAuthLoginError.missingAuthorizationCode
         }
 
-        let code = normalizedAuthorizationCode(input.stringValue)
+        let code = ManualOAuthCodeParser.parse(
+            input.stringValue,
+            expectedState: expectedState
+        )
 
-        guard code.isEmpty == false else {
+        guard code.code.isEmpty == false else {
             throw OAuthLoginError.missingAuthorizationCode
         }
 
         return code
     }
+}
 
-    private func normalizedAuthorizationCode(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        if let components = URLComponents(string: trimmed),
-           let code = components.queryItems?.first(where: { $0.name == "code" })?.value,
-           code.isEmpty == false {
-            return code
+private final class PasteFriendlyTextField: NSTextField {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown,
+              let key = event.charactersIgnoringModifiers?.lowercased() else {
+            return super.performKeyEquivalent(with: event)
         }
 
-        return trimmed
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard flags.contains(.command),
+              flags.contains(.control) == false,
+              flags.contains(.option) == false else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        let selector: Selector?
+        switch key {
+        case "a":
+            selector = #selector(NSText.selectAll(_:))
+        case "c":
+            selector = #selector(NSText.copy(_:))
+        case "v":
+            selector = #selector(NSText.paste(_:))
+        case "x":
+            selector = #selector(NSText.cut(_:))
+        default:
+            selector = nil
+        }
+
+        guard let selector else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        if NSApp.sendAction(selector, to: nil, from: self) {
+            return true
+        }
+
+        return super.performKeyEquivalent(with: event)
     }
 }
