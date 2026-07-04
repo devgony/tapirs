@@ -56,6 +56,74 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(oauth.redirectPath, "/auth/callback")
     }
 
+    func testClaudeDefaultOAuthUsesManualCodeFlow() throws {
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude"
+        )
+        let oauth = try XCTUnwrap(account.resolvedDirectConfig?.oauth)
+
+        XCTAssertEqual(oauth.authorizationURL, "https://claude.com/cai/oauth/authorize")
+        XCTAssertEqual(oauth.tokenURL, "https://claude.ai/v1/oauth/token")
+        XCTAssertEqual(oauth.clientID, "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
+        XCTAssertEqual(oauth.redirectURI, "https://platform.claude.com/oauth/code/callback")
+        XCTAssertEqual(oauth.manualCodeEntry, true)
+        XCTAssertEqual(oauth.additionalAuthorizeParameters["code"], "true")
+        XCTAssertTrue(oauth.scopes.contains("user:sessions:claude_code"))
+    }
+
+    func testBuildsClaudeManualCodeAuthorizationURL() throws {
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude"
+        )
+        let oauth = try XCTUnwrap(account.resolvedDirectConfig?.oauth)
+        let redirectURI = try XCTUnwrap(oauth.redirectURI)
+        let service = OAuthLoginService()
+
+        let preparation = try service.prepareLogin(
+            account: account,
+            redirectURI: redirectURI,
+            state: "state-value",
+            codeVerifier: "verifier-value"
+        )
+        let components = try XCTUnwrap(URLComponents(url: preparation.authorizationURL, resolvingAgainstBaseURL: false))
+        let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in
+            item.value.map { (item.name, $0) }
+        })
+
+        XCTAssertEqual(components.scheme, "https")
+        XCTAssertEqual(components.host, "claude.com")
+        XCTAssertEqual(components.path, "/cai/oauth/authorize")
+        XCTAssertEqual(query["code"], "true")
+        XCTAssertEqual(query["client_id"], "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
+        XCTAssertEqual(query["redirect_uri"], "https://platform.claude.com/oauth/code/callback")
+        XCTAssertEqual(query["scope"], "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload")
+        XCTAssertEqual(query["code_challenge_method"], "S256")
+    }
+
+    func testStaleClaudeOAuthDefaultIsReplaced() throws {
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude",
+            direct: DirectQuotaConfig(
+                oauth: OAuthProviderConfig(
+                    authorizationURL: "https://platform.claude.com/oauth/authorize",
+                    tokenURL: "https://platform.claude.com/v1/oauth/token",
+                    clientID: "https://claude.ai/oauth/claude-code-client-metadata"
+                )
+            )
+        )
+        let oauth = try XCTUnwrap(account.resolvedDirectConfig?.oauth)
+
+        XCTAssertEqual(oauth.authorizationURL, "https://claude.com/cai/oauth/authorize")
+        XCTAssertEqual(oauth.tokenURL, "https://claude.ai/v1/oauth/token")
+        XCTAssertEqual(oauth.clientID, "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
+    }
+
     func testParsesTokenResponse() throws {
         let data = """
         {

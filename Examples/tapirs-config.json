@@ -28,14 +28,23 @@
         "metadataPath" : "~/.claude.json",
         "oauth" : {
           "additionalAuthorizeParameters" : {
+            "code" : "true"
           },
-          "authorizationURL" : "https://platform.claude.com/oauth/authorize",
-          "clientID" : "https://claude.ai/oauth/claude-code-client-metadata",
+          "authorizationURL" : "https://claude.com/cai/oauth/authorize",
+          "clientID" : "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+          "manualCodeEntry" : true,
           "redirectHost" : "127.0.0.1",
           "redirectPath" : "/callback",
+          "redirectURI" : "https://platform.claude.com/oauth/code/callback",
           "scopes" : [
+            "org:create_api_key",
+            "user:profile",
+            "user:inference",
+            "user:sessions:claude_code",
+            "user:mcp_servers",
+            "user:file_upload"
           ],
-          "tokenURL" : "https://platform.claude.com/v1/oauth/token"
+          "tokenURL" : "https://claude.ai/v1/oauth/token"
         },
         "organizationIDPath" : "oauthAccount.organizationUuid",
         "quotaPath" : "/api/oauth/usage",

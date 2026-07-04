@@ -40,26 +40,32 @@ public struct OAuthProviderConfig: Codable, Equatable, Sendable {
     public var tokenURL: String
     public var clientID: String
     public var scopes: [String]
+    public var redirectURI: String?
     public var redirectHost: String
     public var redirectPath: String
     public var additionalAuthorizeParameters: [String: String]
+    public var manualCodeEntry: Bool?
 
     public init(
         authorizationURL: String,
         tokenURL: String,
         clientID: String,
         scopes: [String] = [],
+        redirectURI: String? = nil,
         redirectHost: String = "127.0.0.1",
         redirectPath: String = "/callback",
-        additionalAuthorizeParameters: [String: String] = [:]
+        additionalAuthorizeParameters: [String: String] = [:],
+        manualCodeEntry: Bool? = nil
     ) {
         self.authorizationURL = authorizationURL
         self.tokenURL = tokenURL
         self.clientID = clientID
         self.scopes = scopes
+        self.redirectURI = redirectURI
         self.redirectHost = redirectHost
         self.redirectPath = redirectPath
         self.additionalAuthorizeParameters = additionalAuthorizeParameters
+        self.manualCodeEntry = manualCodeEntry
     }
 }
 
@@ -286,10 +292,21 @@ public extension DirectQuotaConfig {
         ],
         headers: ["Accept": "application/json"],
         oauth: OAuthProviderConfig(
-            authorizationURL: "https://platform.claude.com/oauth/authorize",
-            tokenURL: "https://platform.claude.com/v1/oauth/token",
-            clientID: "https://claude.ai/oauth/claude-code-client-metadata",
-            redirectPath: "/callback"
+            authorizationURL: "https://claude.com/cai/oauth/authorize",
+            tokenURL: "https://claude.ai/v1/oauth/token",
+            clientID: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+            scopes: [
+                "org:create_api_key",
+                "user:profile",
+                "user:inference",
+                "user:sessions:claude_code",
+                "user:mcp_servers",
+                "user:file_upload"
+            ],
+            redirectURI: "https://platform.claude.com/oauth/code/callback",
+            redirectPath: "/callback",
+            additionalAuthorizeParameters: ["code": "true"],
+            manualCodeEntry: true
         )
     )
 
@@ -368,8 +385,37 @@ public extension DirectQuotaConfig {
             environmentTokenNames: environmentTokenNames ?? base.environmentTokenNames,
             keychainItems: keychainItems ?? base.keychainItems,
             headers: (base.headers ?? [:]).merging(headers ?? [:]) { _, override in override },
-            oauth: oauth ?? base.oauth
+            oauth: OAuthProviderConfig.resolved(override: oauth, base: base.oauth)
         )
+    }
+}
+
+private extension OAuthProviderConfig {
+    static func resolved(override: OAuthProviderConfig?, base: OAuthProviderConfig?) -> OAuthProviderConfig? {
+        guard let override else {
+            return base
+        }
+
+        guard let base else {
+            return override
+        }
+
+        if override.isKnownStaleClaudeDefault || override.isKnownStaleCodexDefault {
+            return base
+        }
+
+        return override
+    }
+
+    var isKnownStaleClaudeDefault: Bool {
+        authorizationURL == "https://platform.claude.com/oauth/authorize"
+            || tokenURL == "https://platform.claude.com/v1/oauth/token"
+            || clientID == "https://claude.ai/oauth/claude-code-client-metadata"
+    }
+
+    var isKnownStaleCodexDefault: Bool {
+        clientID == "app_EMoamEEZ73f0CkXaXp7hrann"
+            && tokenURL == "https://auth.openai.com/api/accounts/oauth/token"
     }
 }
 

@@ -115,7 +115,7 @@ The default lookup order is:
 - `~/Library/Application Support/Tapirs/claude-auth.json`
 - configured macOS Keychain service names
 
-Use `Settings` -> `Claude` -> `Connect` to create the Tapirs-managed OAuth token file without running the Claude CLI.
+Use `Settings` -> `Claude` -> `Connect` to create the Tapirs-managed OAuth token file without running the Claude CLI. Claude's web flow shows a code after sign-in; paste that code into Tapirs to finish.
 
 Claude account metadata such as organization UUID is read from `~/.claude.json` when needed.
 
@@ -238,14 +238,15 @@ To force a snapshot-only account, set that account's `provider` to `localSnapsho
 
 ## Built-In OAuth Login
 
-Tapirs includes a local OAuth flow for Claude and Codex:
+Tapirs includes OAuth flows for Claude and Codex:
 
 1. Open the Tapirs popover.
 2. Click the gear icon.
 3. Click `Connect` or `Reconnect` for an account.
 4. Complete the web sign-in in the browser.
+5. For Claude, paste the code shown by the Claude page back into Tapirs.
 
-Tapirs starts a one-shot loopback callback server, uses PKCE, exchanges the authorization code itself, and writes the resulting token JSON to the account's configured auth path. It does not invoke `claude`, `codex`, or any other CLI during login.
+Tapirs uses PKCE, exchanges the authorization code itself, and writes the resulting token JSON to the account's configured auth path. Codex uses a one-shot loopback callback server. Claude uses Anthropic's code page and a paste-back prompt. Tapirs does not invoke `claude`, `codex`, or any other CLI during login.
 
 ## Direct Auth Config
 
