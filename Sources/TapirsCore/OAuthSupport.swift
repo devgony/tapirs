@@ -639,7 +639,8 @@ public final class OAuthCallbackServer: @unchecked Sendable {
     public init() {}
 
     public func start(path: String, host: String = "127.0.0.1", port: UInt16? = nil) throws -> String {
-        let listener = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: port ?? 0)!)
+        let requestedPort = NWEndpoint.Port(rawValue: port ?? 0)!
+        let listener = try NWListener(using: .tcp, on: requestedPort)
         self.listener = listener
 
         listener.newConnectionHandler = { [weak self] connection in
@@ -648,11 +649,19 @@ public final class OAuthCallbackServer: @unchecked Sendable {
 
         listener.start(queue: queue)
 
-        guard let port = listener.port else {
+        if let port {
+            return Self.redirectURI(host: host, path: path, port: port)
+        }
+
+        guard let listenerPort = listener.port else {
             throw OAuthLoginError.couldNotStartCallbackServer
         }
 
-        return "http://\(host):\(port.rawValue)\(path)"
+        return Self.redirectURI(host: host, path: path, port: listenerPort.rawValue)
+    }
+
+    static func redirectURI(host: String, path: String, port: UInt16) -> String {
+        "http://\(host):\(port)\(path)"
     }
 
     public func waitForCallback() async throws -> OAuthCallback {

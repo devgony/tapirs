@@ -345,4 +345,15 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertTrue(redirectURI.hasPrefix("http://127.0.0.1:"))
         XCTAssertTrue(redirectURI.hasSuffix("/auth/callback"))
     }
+
+    func testCallbackServerUsesRequestedRedirectPort() {
+        XCTAssertEqual(
+            OAuthCallbackServer.redirectURI(
+                host: "localhost",
+                path: "/auth/callback",
+                port: 1455
+            ),
+            "http://localhost:1455/auth/callback"
+        )
+    }
 }
