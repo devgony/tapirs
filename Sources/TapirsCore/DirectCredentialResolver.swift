@@ -3,9 +3,20 @@ import Security
 
 struct DirectCredentials: Equatable, Sendable {
     var accessToken: String?
+    var refreshToken: String?
+    var idToken: String?
+    var expiresAt: Date?
     var accountID: String?
     var organizationID: String?
     var resolutionError: String?
+
+    func shouldRefresh(now: Date = Date()) -> Bool {
+        guard refreshToken != nil, let expiresAt else {
+            return false
+        }
+
+        return expiresAt.timeIntervalSince(now) < 60
+    }
 }
 
 protocol KeychainCredentialReading: Sendable {
@@ -77,6 +88,16 @@ struct DirectCredentialResolver: Sendable {
                     ).map(normalizeBearerToken)
                 }
 
+                credentials.refreshToken = credentials.refreshToken
+                    ?? JSONPath.string(in: object, path: config.refreshTokenPath)
+                    ?? JSONPath.firstString(in: object, paths: ["refreshToken", "refresh_token"])
+                credentials.idToken = credentials.idToken
+                    ?? JSONPath.string(in: object, path: config.idTokenPath)
+                    ?? JSONPath.firstString(in: object, paths: ["idToken", "id_token"])
+                credentials.expiresAt = credentials.expiresAt
+                    ?? date(in: object, path: config.expiresAtPath)
+                    ?? date(in: object, path: "expiresAt")
+                    ?? date(in: object, path: "expires_at")
                 credentials.accountID = credentials.accountID
                     ?? JSONPath.string(in: object, path: config.accountIDPath)
                 credentials.organizationID = credentials.organizationID
@@ -104,6 +125,24 @@ struct DirectCredentialResolver: Sendable {
         }
 
         return credentials
+    }
+
+    private func date(in object: Any, path: String?) -> Date? {
+        guard let path,
+              let value = JSONPath.value(in: object, path: path) else {
+            return nil
+        }
+
+        if let value = value as? String {
+            return TapirsDateParser.parse(value)
+        }
+
+        if let value = value as? NSNumber {
+            let timestamp = value.doubleValue
+            return Date(timeIntervalSince1970: timestamp > 10_000_000_000 ? timestamp / 1_000 : timestamp)
+        }
+
+        return nil
     }
 
     private func normalizeBearerToken(_ token: String) -> String {

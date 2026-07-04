@@ -1,0 +1,662 @@
+import CryptoKit
+import Foundation
+import Network
+import Security
+
+public enum OAuthLoginError: Error, LocalizedError, Sendable {
+    case missingOAuthConfig
+    case couldNotStartCallbackServer
+    case couldNotOpenBrowser
+    case invalidAuthorizationURL
+    case callbackError(String)
+    case stateMismatch
+    case missingAuthorizationCode
+    case tokenEndpointHTTPStatus(Int)
+    case tokenResponseMissingAccessToken
+    case couldNotWriteToken
+
+    public var errorDescription: String? {
+        switch self {
+        case .missingOAuthConfig:
+            return "OAuth is not configured for this account."
+        case .couldNotStartCallbackServer:
+            return "Could not start the OAuth callback server."
+        case .couldNotOpenBrowser:
+            return "Could not open the OAuth sign-in page."
+        case .invalidAuthorizationURL:
+            return "Could not build the authorization URL."
+        case let .callbackError(error):
+            return "OAuth callback failed: \(error)"
+        case .stateMismatch:
+            return "OAuth state did not match."
+        case .missingAuthorizationCode:
+            return "OAuth callback did not include an authorization code."
+        case let .tokenEndpointHTTPStatus(status):
+            return "Token endpoint returned HTTP \(status)."
+        case .tokenResponseMissingAccessToken:
+            return "Token response did not include an access token."
+        case .couldNotWriteToken:
+            return "Could not save the OAuth token."
+        }
+    }
+}
+
+public struct OAuthLoginPreparation: Equatable, Sendable {
+    public var authorizationURL: URL
+    public var redirectURI: String
+    public var state: String
+    public var codeVerifier: String
+
+    public init(
+        authorizationURL: URL,
+        redirectURI: String,
+        state: String,
+        codeVerifier: String
+    ) {
+        self.authorizationURL = authorizationURL
+        self.redirectURI = redirectURI
+        self.state = state
+        self.codeVerifier = codeVerifier
+    }
+}
+
+public struct OAuthCallback: Equatable, Sendable {
+    public var code: String?
+    public var state: String?
+    public var error: String?
+
+    public init(code: String?, state: String?, error: String?) {
+        self.code = code
+        self.state = state
+        self.error = error
+    }
+}
+
+public struct OAuthTokenResponse: Equatable, Sendable {
+    public var accessToken: String
+    public var refreshToken: String?
+    public var idToken: String?
+    public var tokenType: String?
+    public var scope: String?
+    public var expiresAt: Date?
+    public var accountID: String?
+    public var rawFields: [String: String]
+
+    public init(
+        accessToken: String,
+        refreshToken: String? = nil,
+        idToken: String? = nil,
+        tokenType: String? = nil,
+        scope: String? = nil,
+        expiresAt: Date? = nil,
+        accountID: String? = nil,
+        rawFields: [String: String] = [:]
+    ) {
+        self.accessToken = accessToken
+        self.refreshToken = refreshToken
+        self.idToken = idToken
+        self.tokenType = tokenType
+        self.scope = scope
+        self.expiresAt = expiresAt
+        self.accountID = accountID
+        self.rawFields = rawFields
+    }
+}
+
+public struct OAuthLoginService: Sendable {
+    public init() {}
+
+    public func prepareLogin(
+        account: AccountConfig,
+        redirectURI: String,
+        state: String? = nil,
+        codeVerifier: String? = nil
+    ) throws -> OAuthLoginPreparation {
+        guard let config = account.resolvedDirectConfig?.oauth else {
+            throw OAuthLoginError.missingOAuthConfig
+        }
+
+        let state = state ?? OAuthPKCE.randomURLSafeString(byteCount: 32)
+        let codeVerifier = codeVerifier ?? OAuthPKCE.randomURLSafeString(byteCount: 64)
+
+        guard var components = URLComponents(string: config.authorizationURL) else {
+            throw OAuthLoginError.invalidAuthorizationURL
+        }
+
+        var queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: config.clientID),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: OAuthPKCE.codeChallenge(for: codeVerifier)),
+            URLQueryItem(name: "code_challenge_method", value: "S256")
+        ]
+
+        if config.scopes.isEmpty == false {
+            queryItems.append(URLQueryItem(name: "scope", value: config.scopes.joined(separator: " ")))
+        }
+
+        for (key, value) in config.additionalAuthorizeParameters.sorted(by: { $0.key < $1.key }) {
+            queryItems.append(URLQueryItem(name: key, value: value))
+        }
+
+        components.queryItems = queryItems
+
+        guard let authorizationURL = components.url else {
+            throw OAuthLoginError.invalidAuthorizationURL
+        }
+
+        return OAuthLoginPreparation(
+            authorizationURL: authorizationURL,
+            redirectURI: redirectURI,
+            state: state,
+            codeVerifier: codeVerifier
+        )
+    }
+
+    public func exchangeCode(
+        account: AccountConfig,
+        code: String,
+        redirectURI: String,
+        codeVerifier: String,
+        now: Date = Date()
+    ) async throws -> OAuthTokenResponse {
+        guard let config = account.resolvedDirectConfig?.oauth else {
+            throw OAuthLoginError.missingOAuthConfig
+        }
+
+        guard let tokenURL = URL(string: config.tokenURL) else {
+            throw OAuthLoginError.invalidAuthorizationURL
+        }
+
+        var request = URLRequest(url: tokenURL)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = OAuthFormEncoder.encode([
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirectURI,
+            "client_id": config.clientID,
+            "code_verifier": codeVerifier
+        ])
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw OAuthLoginError.tokenEndpointHTTPStatus(-1)
+        }
+
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            throw OAuthLoginError.tokenEndpointHTTPStatus(httpResponse.statusCode)
+        }
+
+        return try OAuthTokenParser.parse(data: data, now: now)
+    }
+
+    public func refreshToken(
+        account: AccountConfig,
+        refreshToken: String,
+        now: Date = Date()
+    ) async throws -> OAuthTokenResponse {
+        guard let config = account.resolvedDirectConfig?.oauth else {
+            throw OAuthLoginError.missingOAuthConfig
+        }
+
+        guard let tokenURL = URL(string: config.tokenURL) else {
+            throw OAuthLoginError.invalidAuthorizationURL
+        }
+
+        var request = URLRequest(url: tokenURL)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = OAuthFormEncoder.encode([
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+            "client_id": config.clientID
+        ])
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw OAuthLoginError.tokenEndpointHTTPStatus(-1)
+        }
+
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            throw OAuthLoginError.tokenEndpointHTTPStatus(httpResponse.statusCode)
+        }
+
+        return try OAuthTokenParser.parse(data: data, now: now)
+    }
+
+    func saveToken(
+        _ token: OAuthTokenResponse,
+        preserving credentials: DirectCredentials,
+        for account: AccountConfig,
+        now: Date = Date()
+    ) throws {
+        var merged = token
+        merged.refreshToken = merged.refreshToken ?? credentials.refreshToken
+        merged.idToken = merged.idToken ?? credentials.idToken
+        merged.accountID = merged.accountID ?? credentials.accountID
+        try saveToken(merged, for: account, now: now)
+    }
+
+    public func saveToken(
+        _ token: OAuthTokenResponse,
+        for account: AccountConfig,
+        now: Date = Date()
+    ) throws {
+        guard let directConfig = account.resolvedDirectConfig,
+              let authPath = directConfig.primaryWritableAuthPath else {
+            throw OAuthLoginError.couldNotWriteToken
+        }
+
+        let url = PathExpander.expandTilde(in: authPath)
+        let document = OAuthTokenDocumentBuilder.document(
+            for: account,
+            token: token,
+            observedAt: now
+        )
+
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let data = try ConfigManager.encoder.encode(document)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw OAuthLoginError.couldNotWriteToken
+        }
+    }
+}
+
+public final class OAuthCallbackServer: @unchecked Sendable {
+    private var listener: NWListener?
+    private var continuation: CheckedContinuation<OAuthCallback, Error>?
+    private var pendingCallback: OAuthCallback?
+    private let queue = DispatchQueue(label: "dev.hyx.tapirs.oauth-callback")
+
+    public init() {}
+
+    public func start(path: String, host: String = "127.0.0.1") throws -> String {
+        let listener = try NWListener(using: .tcp, on: 0)
+        self.listener = listener
+
+        listener.newConnectionHandler = { [weak self] connection in
+            self?.handle(connection: connection, expectedPath: path)
+        }
+
+        listener.start(queue: queue)
+
+        guard let port = listener.port else {
+            throw OAuthLoginError.couldNotStartCallbackServer
+        }
+
+        return "http://\(host):\(port.rawValue)\(path)"
+    }
+
+    public func waitForCallback() async throws -> OAuthCallback {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                if let pendingCallback = self.pendingCallback {
+                    self.pendingCallback = nil
+                    continuation.resume(returning: pendingCallback)
+                    return
+                }
+
+                self.continuation = continuation
+            }
+        }
+    }
+
+    public func cancel() {
+        queue.async {
+            self.listener?.cancel()
+            self.listener = nil
+            self.continuation = nil
+        }
+    }
+
+    private func handle(connection: NWConnection, expectedPath: String) {
+        connection.start(queue: queue)
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, _, _ in
+            guard let self else {
+                return
+            }
+
+            let callback = data
+                .flatMap { String(data: $0, encoding: .utf8) }
+                .flatMap { Self.parseCallback(from: $0, expectedPath: expectedPath) }
+
+            let response: String
+
+            if callback == nil {
+                response = Self.httpResponse(
+                    status: "400 Bad Request",
+                    title: "Tapirs OAuth failed",
+                    message: "The callback URL was not recognized."
+                )
+            } else {
+                response = Self.httpResponse(
+                    status: "200 OK",
+                    title: "Tapirs is connected",
+                    message: "You can close this window and return to Tapirs."
+                )
+            }
+
+            connection.send(
+                content: response.data(using: .utf8),
+                completion: .contentProcessed { _ in
+                    connection.cancel()
+                }
+            )
+
+            if let callback {
+                self.listener?.cancel()
+                self.listener = nil
+                if let continuation = self.continuation {
+                    self.continuation = nil
+                    continuation.resume(returning: callback)
+                } else {
+                    self.pendingCallback = callback
+                }
+            }
+        }
+    }
+
+    private static func parseCallback(from request: String, expectedPath: String) -> OAuthCallback? {
+        guard let firstLine = request.components(separatedBy: "\r\n").first else {
+            return nil
+        }
+
+        let parts = firstLine.split(separator: " ")
+
+        guard parts.count >= 2 else {
+            return nil
+        }
+
+        let target = String(parts[1])
+
+        guard var components = URLComponents(string: "http://127.0.0.1\(target)"),
+              components.path == expectedPath else {
+            return nil
+        }
+
+        let queryItems = components.queryItems ?? []
+        let code = queryItems.first { $0.name == "code" }?.value
+        let state = queryItems.first { $0.name == "state" }?.value
+        let error = queryItems.first { $0.name == "error" }?.value
+            ?? queryItems.first { $0.name == "error_description" }?.value
+
+        components.queryItems = nil
+        return OAuthCallback(code: code, state: state, error: error)
+    }
+
+    private static func httpResponse(status: String, title: String, message: String) -> String {
+        let body = """
+        <!doctype html>
+        <html>
+        <head>
+        <meta charset="utf-8">
+        <title>\(title)</title>
+        <style>
+        body { font: -apple-system-body; margin: 48px; color: #1d1d1f; }
+        main { max-width: 560px; }
+        </style>
+        </head>
+        <body><main><h1>\(title)</h1><p>\(message)</p></main></body>
+        </html>
+        """
+
+        return """
+        HTTP/1.1 \(status)\r
+        Content-Type: text/html; charset=utf-8\r
+        Content-Length: \(body.utf8.count)\r
+        Connection: close\r
+        \r
+        \(body)
+        """
+    }
+}
+
+enum OAuthPKCE {
+    static func randomURLSafeString(byteCount: Int) -> String {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return base64URLEncoded(Data(bytes))
+    }
+
+    static func codeChallenge(for verifier: String) -> String {
+        let digest = SHA256.hash(data: Data(verifier.utf8))
+        return base64URLEncoded(Data(digest))
+    }
+
+    private static func base64URLEncoded(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+enum OAuthFormEncoder {
+    static func encode(_ values: [String: String]) -> Data {
+        values
+            .sorted { $0.key < $1.key }
+            .map { key, value in
+                "\(percentEncode(key))=\(percentEncode(value))"
+            }
+            .joined(separator: "&")
+            .data(using: .utf8) ?? Data()
+    }
+
+    private static func percentEncode(_ value: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: ":#[]@!$&'()*+,;=")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+}
+
+enum OAuthTokenParser {
+    static func parse(data: Data, now: Date) throws -> OAuthTokenResponse {
+        let object = try JSONSerialization.jsonObject(with: data)
+
+        guard let dictionary = object as? [String: Any],
+              let accessToken = JSONPath.firstString(
+                  in: dictionary,
+                  paths: ["access_token", "accessToken"]
+              ) else {
+            throw OAuthLoginError.tokenResponseMissingAccessToken
+        }
+
+        let expiresAt = expiresAt(from: dictionary, now: now)
+        let idToken = JSONPath.firstString(in: dictionary, paths: ["id_token", "idToken"])
+        let accountID = JSONPath.firstString(
+            in: dictionary,
+            paths: ["account_id", "accountId", "account.id", "tokens.account_id"]
+        ) ?? idToken.flatMap(JWTClaims.accountID)
+
+        return OAuthTokenResponse(
+            accessToken: accessToken,
+            refreshToken: JSONPath.firstString(in: dictionary, paths: ["refresh_token", "refreshToken"]),
+            idToken: idToken,
+            tokenType: JSONPath.firstString(in: dictionary, paths: ["token_type", "tokenType"]),
+            scope: JSONPath.string(in: dictionary, path: "scope"),
+            expiresAt: expiresAt,
+            accountID: accountID,
+            rawFields: stringFields(from: dictionary)
+        )
+    }
+
+    private static func expiresAt(from dictionary: [String: Any], now: Date) -> Date? {
+        if let expiresAt = JSONPath.firstString(in: dictionary, paths: ["expires_at", "expiresAt"]),
+           let date = TapirsDateParser.parse(expiresAt) {
+            return date
+        }
+
+        if let expiresIn = JSONPath.value(in: dictionary, path: "expires_in") as? NSNumber {
+            return now.addingTimeInterval(expiresIn.doubleValue)
+        }
+
+        if let expiresIn = JSONPath.value(in: dictionary, path: "expiresIn") as? NSNumber {
+            return now.addingTimeInterval(expiresIn.doubleValue)
+        }
+
+        return nil
+    }
+
+    private static func stringFields(from dictionary: [String: Any]) -> [String: String] {
+        var fields: [String: String] = [:]
+
+        for (key, value) in dictionary {
+            if let string = JSONPath.string(from: value) {
+                fields[key] = string
+            }
+        }
+
+        return fields
+    }
+}
+
+enum OAuthTokenDocumentBuilder {
+    static func document(
+        for account: AccountConfig,
+        token: OAuthTokenResponse,
+        observedAt: Date
+    ) -> OAuthTokenDocument {
+        switch account.provider {
+        case .codex:
+            return OAuthTokenDocument(
+                authMode: "chatgpt",
+                accessToken: nil,
+                refreshToken: nil,
+                idToken: nil,
+                tokenType: token.tokenType,
+                scope: token.scope,
+                expiresAt: token.expiresAt,
+                lastRefresh: observedAt,
+                tokens: OAuthTokenSet(
+                    accessToken: token.accessToken,
+                    refreshToken: token.refreshToken,
+                    idToken: token.idToken,
+                    accountID: token.accountID
+                )
+            )
+        case .claude:
+            return OAuthTokenDocument(
+                authMode: nil,
+                accessToken: token.accessToken,
+                refreshToken: token.refreshToken,
+                idToken: token.idToken,
+                tokenType: token.tokenType,
+                scope: token.scope,
+                expiresAt: token.expiresAt,
+                lastRefresh: observedAt,
+                tokens: nil
+            )
+        case .localSnapshot, .mock:
+            return OAuthTokenDocument(
+                authMode: nil,
+                accessToken: token.accessToken,
+                refreshToken: token.refreshToken,
+                idToken: token.idToken,
+                tokenType: token.tokenType,
+                scope: token.scope,
+                expiresAt: token.expiresAt,
+                lastRefresh: observedAt,
+                tokens: nil
+            )
+        }
+    }
+}
+
+struct OAuthTokenDocument: Codable, Equatable {
+    var authMode: String?
+    var accessToken: String?
+    var refreshToken: String?
+    var idToken: String?
+    var tokenType: String?
+    var scope: String?
+    var expiresAt: Date?
+    var lastRefresh: Date?
+    var tokens: OAuthTokenSet?
+
+    enum CodingKeys: String, CodingKey {
+        case authMode = "auth_mode"
+        case accessToken
+        case refreshToken
+        case idToken
+        case tokenType
+        case scope
+        case expiresAt
+        case lastRefresh = "last_refresh"
+        case tokens
+    }
+}
+
+struct OAuthTokenSet: Codable, Equatable {
+    var accessToken: String
+    var refreshToken: String?
+    var idToken: String?
+    var accountID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+        case idToken = "id_token"
+        case accountID = "account_id"
+    }
+}
+
+enum JWTClaims {
+    static func accountID(from idToken: String) -> String? {
+        let segments = idToken.split(separator: ".")
+
+        guard segments.count >= 2,
+              let payloadData = base64URLDecode(String(segments[1])),
+              let object = try? JSONSerialization.jsonObject(with: payloadData) else {
+            return nil
+        }
+
+        return JSONPath.firstString(
+            in: object,
+            paths: [
+                "account_id",
+                "accountId",
+                "https://api.openai.com/account_id",
+                "https://api.openai.com/accountId"
+            ]
+        )
+    }
+
+    private static func base64URLDecode(_ value: String) -> Data? {
+        var base64 = value
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+
+        let padding = (4 - base64.count % 4) % 4
+        base64.append(String(repeating: "=", count: padding))
+        return Data(base64Encoded: base64)
+    }
+}
+
+public extension AccountConfig {
+    var resolvedDirectConfig: DirectQuotaConfig? {
+        guard let defaults = DirectQuotaConfig.defaults(for: self) else {
+            return direct
+        }
+
+        return direct?.overlaying(defaults) ?? defaults
+    }
+}
+
+extension DirectQuotaConfig {
+    var primaryWritableAuthPath: String? {
+        authPath ?? authPaths?.first
+    }
+}

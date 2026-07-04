@@ -35,11 +35,42 @@ public struct KeychainCredentialConfig: Codable, Equatable, Sendable {
     }
 }
 
+public struct OAuthProviderConfig: Codable, Equatable, Sendable {
+    public var authorizationURL: String
+    public var tokenURL: String
+    public var clientID: String
+    public var scopes: [String]
+    public var redirectHost: String
+    public var redirectPath: String
+    public var additionalAuthorizeParameters: [String: String]
+
+    public init(
+        authorizationURL: String,
+        tokenURL: String,
+        clientID: String,
+        scopes: [String] = [],
+        redirectHost: String = "127.0.0.1",
+        redirectPath: String = "/callback",
+        additionalAuthorizeParameters: [String: String] = [:]
+    ) {
+        self.authorizationURL = authorizationURL
+        self.tokenURL = tokenURL
+        self.clientID = clientID
+        self.scopes = scopes
+        self.redirectHost = redirectHost
+        self.redirectPath = redirectPath
+        self.additionalAuthorizeParameters = additionalAuthorizeParameters
+    }
+}
+
 public struct DirectQuotaConfig: Codable, Equatable, Sendable {
     public var authPath: String?
     public var authPaths: [String]?
     public var metadataPath: String?
     public var accessTokenPath: String?
+    public var refreshTokenPath: String?
+    public var idTokenPath: String?
+    public var expiresAtPath: String?
     public var accountIDPath: String?
     public var organizationIDPath: String?
     public var baseURL: String?
@@ -48,12 +79,16 @@ public struct DirectQuotaConfig: Codable, Equatable, Sendable {
     public var environmentTokenNames: [String]?
     public var keychainItems: [KeychainCredentialConfig]?
     public var headers: [String: String]?
+    public var oauth: OAuthProviderConfig?
 
     public init(
         authPath: String? = nil,
         authPaths: [String]? = nil,
         metadataPath: String? = nil,
         accessTokenPath: String? = nil,
+        refreshTokenPath: String? = nil,
+        idTokenPath: String? = nil,
+        expiresAtPath: String? = nil,
         accountIDPath: String? = nil,
         organizationIDPath: String? = nil,
         baseURL: String? = nil,
@@ -61,12 +96,16 @@ public struct DirectQuotaConfig: Codable, Equatable, Sendable {
         quotaPaths: [String]? = nil,
         environmentTokenNames: [String]? = nil,
         keychainItems: [KeychainCredentialConfig]? = nil,
-        headers: [String: String]? = nil
+        headers: [String: String]? = nil,
+        oauth: OAuthProviderConfig? = nil
     ) {
         self.authPath = authPath
         self.authPaths = authPaths
         self.metadataPath = metadataPath
         self.accessTokenPath = accessTokenPath
+        self.refreshTokenPath = refreshTokenPath
+        self.idTokenPath = idTokenPath
+        self.expiresAtPath = expiresAtPath
         self.accountIDPath = accountIDPath
         self.organizationIDPath = organizationIDPath
         self.baseURL = baseURL
@@ -75,6 +114,7 @@ public struct DirectQuotaConfig: Codable, Equatable, Sendable {
         self.environmentTokenNames = environmentTokenNames
         self.keychainItems = keychainItems
         self.headers = headers
+        self.oauth = oauth
     }
 }
 
@@ -227,6 +267,9 @@ public extension DirectQuotaConfig {
         authPath: "~/Library/Application Support/Tapirs/claude-auth.json",
         metadataPath: "~/.claude.json",
         accessTokenPath: "accessToken",
+        refreshTokenPath: "refreshToken",
+        idTokenPath: "idToken",
+        expiresAtPath: "expiresAt",
         organizationIDPath: "oauthAccount.organizationUuid",
         baseURL: "https://claude.ai",
         quotaPath: "/api/oauth/usage",
@@ -241,13 +284,21 @@ public extension DirectQuotaConfig {
             KeychainCredentialConfig(service: "Claude Code"),
             KeychainCredentialConfig(service: "Claude")
         ],
-        headers: ["Accept": "application/json"]
+        headers: ["Accept": "application/json"],
+        oauth: OAuthProviderConfig(
+            authorizationURL: "https://platform.claude.com/oauth/authorize",
+            tokenURL: "https://platform.claude.com/v1/oauth/token",
+            clientID: "https://claude.ai/oauth/claude-code-client-metadata",
+            redirectPath: "/callback"
+        )
     )
 
     static func codexDefault(authPaths: [String]) -> DirectQuotaConfig {
         DirectQuotaConfig(
             authPaths: authPaths,
             accessTokenPath: "tokens.access_token",
+            refreshTokenPath: "tokens.refresh_token",
+            idTokenPath: "tokens.id_token",
             accountIDPath: "tokens.account_id",
             baseURL: "https://chatgpt.com/backend-api",
             quotaPath: "/api/codex/usage",
@@ -256,7 +307,27 @@ public extension DirectQuotaConfig {
                 "/codex/usage",
                 "/wham/usage"
             ],
-            headers: ["Accept": "application/json"]
+            headers: ["Accept": "application/json"],
+            oauth: OAuthProviderConfig(
+                authorizationURL: "https://auth.openai.com/oauth/authorize",
+                tokenURL: "https://auth.openai.com/oauth/token",
+                clientID: "app_EMoamEEZ73f0CkXaXp7hrann",
+                scopes: [
+                    "openid",
+                    "profile",
+                    "email",
+                    "offline_access",
+                    "api.connectors.read",
+                    "api.connectors.invoke"
+                ],
+                redirectHost: "localhost",
+                redirectPath: "/auth/callback",
+                additionalAuthorizeParameters: [
+                    "id_token_add_organizations": "true",
+                    "codex_cli_simplified_flow": "true",
+                    "originator": "Codex Desktop"
+                ]
+            )
         )
     }
 
@@ -286,6 +357,9 @@ public extension DirectQuotaConfig {
             authPaths: authPaths ?? base.authPaths,
             metadataPath: metadataPath ?? base.metadataPath,
             accessTokenPath: accessTokenPath ?? base.accessTokenPath,
+            refreshTokenPath: refreshTokenPath ?? base.refreshTokenPath,
+            idTokenPath: idTokenPath ?? base.idTokenPath,
+            expiresAtPath: expiresAtPath ?? base.expiresAtPath,
             accountIDPath: accountIDPath ?? base.accountIDPath,
             organizationIDPath: organizationIDPath ?? base.organizationIDPath,
             baseURL: baseURL ?? base.baseURL,
@@ -293,7 +367,8 @@ public extension DirectQuotaConfig {
             quotaPaths: quotaPaths ?? base.quotaPaths,
             environmentTokenNames: environmentTokenNames ?? base.environmentTokenNames,
             keychainItems: keychainItems ?? base.keychainItems,
-            headers: (base.headers ?? [:]).merging(headers ?? [:]) { _, override in override }
+            headers: (base.headers ?? [:]).merging(headers ?? [:]) { _, override in override },
+            oauth: oauth ?? base.oauth
         )
     }
 }

@@ -4,6 +4,7 @@ import TapirsCore
 struct QuotaPopoverView: View {
     @ObservedObject var store: QuotaStore
     let onRefresh: () -> Void
+    let onSettings: () -> Void
     let onQuit: () -> Void
 
     var body: some View {
@@ -88,15 +89,26 @@ struct QuotaPopoverView: View {
 
             Spacer()
 
-            Button(action: onRefresh) {
-                Label("Refresh", systemImage: "arrow.clockwise")
+            Button(action: onSettings) {
+                Label("Settings", systemImage: "gearshape")
+                    .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
+            .help("Settings")
+
+            Button(action: onRefresh) {
+                Label("Refresh", systemImage: "arrow.clockwise")
+                    .labelStyle(.iconOnly)
+            }
+            .buttonStyle(.borderless)
+            .help("Refresh")
 
             Button(action: onQuit) {
                 Label("Quit", systemImage: "power")
+                    .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
+            .help("Quit")
         }
     }
 

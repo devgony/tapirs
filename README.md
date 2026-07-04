@@ -115,6 +115,8 @@ The default lookup order is:
 - `~/Library/Application Support/Tapirs/claude-auth.json`
 - configured macOS Keychain service names
 
+Use `Settings` -> `Claude` -> `Connect` to create the Tapirs-managed OAuth token file without running the Claude CLI.
+
 Claude account metadata such as organization UUID is read from `~/.claude.json` when needed.
 
 ### Codex
@@ -126,13 +128,7 @@ The default paths are:
 - Codex A: `~/.codex/auth.json`
 - Codex B: `~/Library/Application Support/Tapirs/codex-b-auth.json`, then `~/.codex-b/auth.json`
 
-For Codex B, create a second Codex auth home and log in there:
-
-```sh
-CODEX_HOME="$HOME/.codex-b" codex login
-```
-
-Tapirs reads `tokens.access_token` and `tokens.account_id` from those auth files. The account id is sent as `ChatGPT-Account-Id`.
+Use `Settings` -> `Codex A` or `Codex B` -> `Connect` to open the OpenAI web auth flow and save tokens directly. Tapirs reads `tokens.access_token` and `tokens.account_id` from those auth files. The account id is sent as `ChatGPT-Account-Id`.
 
 ## Privacy
 
@@ -240,9 +236,20 @@ An example config is available at `Examples/tapirs-config.json`.
 
 To force a snapshot-only account, set that account's `provider` to `localSnapshot` and set `snapshotPath`.
 
+## Built-In OAuth Login
+
+Tapirs includes a local OAuth flow for Claude and Codex:
+
+1. Open the Tapirs popover.
+2. Click the gear icon.
+3. Click `Connect` or `Reconnect` for an account.
+4. Complete the web sign-in in the browser.
+
+Tapirs starts a one-shot loopback callback server, uses PKCE, exchanges the authorization code itself, and writes the resulting token JSON to the account's configured auth path. It does not invoke `claude`, `codex`, or any other CLI during login.
+
 ## Direct Auth Config
 
-Each account can override its direct connection settings:
+Each account can override its direct connection and OAuth settings:
 
 ```json
 {
@@ -258,7 +265,22 @@ Each account can override its direct connection settings:
       "/api/codex/usage",
       "/codex/usage",
       "/wham/usage"
-    ]
+    ],
+    "oauth": {
+      "authorizationURL": "https://auth.openai.com/oauth/authorize",
+      "tokenURL": "https://auth.openai.com/oauth/token",
+      "clientID": "app_EMoamEEZ73f0CkXaXp7hrann",
+      "redirectHost": "localhost",
+      "redirectPath": "/auth/callback",
+      "scopes": [
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "api.connectors.read",
+        "api.connectors.invoke"
+      ]
+    }
   }
 }
 ```

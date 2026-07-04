@@ -2,13 +2,19 @@ import Foundation
 
 public struct AuthenticatedQuotaProvider: QuotaProvider {
     private let credentialResolver: DirectCredentialResolver
+    private let oauthService: OAuthLoginService
 
     public init() {
         self.credentialResolver = DirectCredentialResolver()
+        self.oauthService = OAuthLoginService()
     }
 
-    init(credentialResolver: DirectCredentialResolver = DirectCredentialResolver()) {
+    init(
+        credentialResolver: DirectCredentialResolver = DirectCredentialResolver(),
+        oauthService: OAuthLoginService = OAuthLoginService()
+    ) {
         self.credentialResolver = credentialResolver
+        self.oauthService = oauthService
     }
 
     public func quota(for account: AccountConfig, now: Date = Date()) async -> AccountQuota {
@@ -20,7 +26,23 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
             )
         }
 
-        let credentials = credentialResolver.credentials(for: account, config: directConfig)
+        var credentials = credentialResolver.credentials(for: account, config: directConfig)
+
+        if credentials.shouldRefresh(now: now),
+           let refreshToken = credentials.refreshToken,
+           let refreshed = try? await oauthService.refreshToken(
+               account: account,
+               refreshToken: refreshToken,
+               now: now
+           ) {
+            try? oauthService.saveToken(
+                refreshed,
+                preserving: credentials,
+                for: account,
+                now: now
+            )
+            credentials = credentialResolver.credentials(for: account, config: directConfig)
+        }
 
         guard let accessToken = credentials.accessToken, accessToken.isEmpty == false else {
             return unknownAccount(

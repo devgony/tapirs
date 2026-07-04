@@ -5,6 +5,7 @@
         "accessTokenPath" : "accessToken",
         "authPath" : "~/Library/Application Support/Tapirs/claude-auth.json",
         "baseURL" : "https://claude.ai",
+        "expiresAtPath" : "expiresAt",
         "environmentTokenNames" : [
           "CLAUDE_CODE_OAUTH_TOKEN",
           "ANTHROPIC_AUTH_TOKEN"
@@ -23,14 +24,27 @@
             "service" : "Claude"
           }
         ],
+        "idTokenPath" : "idToken",
         "metadataPath" : "~/.claude.json",
+        "oauth" : {
+          "additionalAuthorizeParameters" : {
+          },
+          "authorizationURL" : "https://platform.claude.com/oauth/authorize",
+          "clientID" : "https://claude.ai/oauth/claude-code-client-metadata",
+          "redirectHost" : "127.0.0.1",
+          "redirectPath" : "/callback",
+          "scopes" : [
+          ],
+          "tokenURL" : "https://platform.claude.com/v1/oauth/token"
+        },
         "organizationIDPath" : "oauthAccount.organizationUuid",
         "quotaPath" : "/api/oauth/usage",
         "quotaPaths" : [
           "/api/oauth/usage",
           "/api/claude_code/policy_limits",
           "/api/rate-limits"
-        ]
+        ],
+        "refreshTokenPath" : "refreshToken"
       },
       "displayName" : "Claude",
       "enabled" : true,
@@ -49,12 +63,34 @@
         "headers" : {
           "Accept" : "application/json"
         },
+        "idTokenPath" : "tokens.id_token",
+        "oauth" : {
+          "additionalAuthorizeParameters" : {
+            "codex_cli_simplified_flow" : "true",
+            "id_token_add_organizations" : "true",
+            "originator" : "Codex Desktop"
+          },
+          "authorizationURL" : "https://auth.openai.com/oauth/authorize",
+          "clientID" : "app_EMoamEEZ73f0CkXaXp7hrann",
+          "redirectHost" : "localhost",
+          "redirectPath" : "/auth/callback",
+          "scopes" : [
+            "openid",
+            "profile",
+            "email",
+            "offline_access",
+            "api.connectors.read",
+            "api.connectors.invoke"
+          ],
+          "tokenURL" : "https://auth.openai.com/oauth/token"
+        },
         "quotaPath" : "/api/codex/usage",
         "quotaPaths" : [
           "/api/codex/usage",
           "/codex/usage",
           "/wham/usage"
-        ]
+        ],
+        "refreshTokenPath" : "tokens.refresh_token"
       },
       "displayName" : "Codex A",
       "enabled" : true,
@@ -74,12 +110,34 @@
         "headers" : {
           "Accept" : "application/json"
         },
+        "idTokenPath" : "tokens.id_token",
+        "oauth" : {
+          "additionalAuthorizeParameters" : {
+            "codex_cli_simplified_flow" : "true",
+            "id_token_add_organizations" : "true",
+            "originator" : "Codex Desktop"
+          },
+          "authorizationURL" : "https://auth.openai.com/oauth/authorize",
+          "clientID" : "app_EMoamEEZ73f0CkXaXp7hrann",
+          "redirectHost" : "localhost",
+          "redirectPath" : "/auth/callback",
+          "scopes" : [
+            "openid",
+            "profile",
+            "email",
+            "offline_access",
+            "api.connectors.read",
+            "api.connectors.invoke"
+          ],
+          "tokenURL" : "https://auth.openai.com/oauth/token"
+        },
         "quotaPath" : "/api/codex/usage",
         "quotaPaths" : [
           "/api/codex/usage",
           "/codex/usage",
           "/wham/usage"
-        ]
+        ],
+        "refreshTokenPath" : "tokens.refresh_token"
       },
       "displayName" : "Codex B",
       "enabled" : true,

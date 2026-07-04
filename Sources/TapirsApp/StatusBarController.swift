@@ -9,6 +9,7 @@ final class StatusBarController: NSObject {
     private let popover = NSPopover()
     private let store: QuotaStore
     private var timer: Timer?
+    private var settingsWindowController: SettingsWindowController?
     private var cancellables: Set<AnyCancellable> = []
 
     init(store: QuotaStore) {
@@ -43,6 +44,7 @@ final class StatusBarController: NSObject {
             rootView: QuotaPopoverView(
                 store: store,
                 onRefresh: { [weak store] in store?.reloadConfigAndRefresh() },
+                onSettings: { [weak self] in self?.showSettings() },
                 onQuit: { NSApp.terminate(nil) }
             )
         )
@@ -136,5 +138,13 @@ final class StatusBarController: NSObject {
 
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+    }
+
+    private func showSettings() {
+        if settingsWindowController == nil {
+            settingsWindowController = SettingsWindowController(store: store)
+        }
+
+        settingsWindowController?.show()
     }
 }

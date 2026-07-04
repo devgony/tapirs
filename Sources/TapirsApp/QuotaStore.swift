@@ -7,6 +7,8 @@ final class QuotaStore: ObservableObject {
     @Published private(set) var config: TapirsConfig
     @Published private(set) var snapshot: QuotaSnapshot
     @Published private(set) var isRefreshing = false
+    @Published private(set) var authenticatingAccountID: String?
+    @Published private(set) var authMessage: String?
 
     private let configManager: ConfigManager
     private let notifier: UserNotificationQuotaNotifier
@@ -73,5 +75,32 @@ final class QuotaStore: ObservableObject {
         }
 
         return now.timeIntervalSince(refreshedAt) > config.staleAfterSeconds
+    }
+
+    func connectOAuth(accountID: String) {
+        guard authenticatingAccountID == nil,
+              let account = config.accounts.first(where: { $0.id == accountID }) else {
+            return
+        }
+
+        authenticatingAccountID = accountID
+        authMessage = "Opening \(account.displayName) sign in"
+
+        Task {
+            do {
+                try await OAuthLoginCoordinator().login(account: account)
+
+                await MainActor.run {
+                    self.authenticatingAccountID = nil
+                    self.authMessage = "\(account.displayName) connected"
+                    self.reloadConfigAndRefresh()
+                }
+            } catch {
+                await MainActor.run {
+                    self.authenticatingAccountID = nil
+                    self.authMessage = "\(account.displayName): \(error.localizedDescription)"
+                }
+            }
+        }
     }
 }
