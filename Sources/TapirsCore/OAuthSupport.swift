@@ -569,8 +569,8 @@ public final class OAuthCallbackServer: @unchecked Sendable {
 
     public init() {}
 
-    public func start(path: String, host: String = "127.0.0.1") throws -> String {
-        let listener = try NWListener(using: .tcp, on: 0)
+    public func start(path: String, host: String = "127.0.0.1", port: UInt16? = nil) throws -> String {
+        let listener = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: port ?? 0)!)
         self.listener = listener
 
         listener.newConnectionHandler = { [weak self] connection in

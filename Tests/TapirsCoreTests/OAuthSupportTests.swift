@@ -21,7 +21,7 @@ final class OAuthSupportTests: XCTestCase {
 
         let preparation = try service.prepareLogin(
             account: account,
-            redirectURI: "http://127.0.0.1:1455/auth/callback",
+            redirectURI: "http://localhost:1455/auth/callback",
             state: "state-value",
             codeVerifier: "verifier-value"
         )
@@ -35,10 +35,11 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(components.path, "/oauth/authorize")
         XCTAssertEqual(query["response_type"], "code")
         XCTAssertEqual(query["client_id"], "app_EMoamEEZ73f0CkXaXp7hrann")
-        XCTAssertEqual(query["redirect_uri"], "http://127.0.0.1:1455/auth/callback")
+        XCTAssertEqual(query["redirect_uri"], "http://localhost:1455/auth/callback")
         XCTAssertEqual(query["state"], "state-value")
         XCTAssertEqual(query["code_challenge_method"], "S256")
         XCTAssertEqual(query["codex_cli_simplified_flow"], "true")
+        XCTAssertEqual(query["originator"], "Codex Desktop")
     }
 
     func testCodexDefaultOAuthUsesCodexLoginShape() throws {
@@ -53,7 +54,42 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(oauth.authorizationURL, "https://auth.openai.com/oauth/authorize")
         XCTAssertEqual(oauth.tokenURL, "https://auth.openai.com/oauth/token")
         XCTAssertEqual(oauth.redirectHost, "localhost")
+        XCTAssertEqual(oauth.redirectPort, 1455)
         XCTAssertEqual(oauth.redirectPath, "/auth/callback")
+    }
+
+    func testExistingCodexOAuthConfigInheritsRedirectPort() throws {
+        let account = AccountConfig(
+            id: "codex-a",
+            provider: .codex,
+            displayName: "Codex A",
+            direct: DirectQuotaConfig(
+                oauth: OAuthProviderConfig(
+                    authorizationURL: "https://auth.openai.com/oauth/authorize",
+                    tokenURL: "https://auth.openai.com/oauth/token",
+                    clientID: "app_EMoamEEZ73f0CkXaXp7hrann",
+                    scopes: [
+                        "openid",
+                        "profile",
+                        "email",
+                        "offline_access",
+                        "api.connectors.read",
+                        "api.connectors.invoke"
+                    ],
+                    redirectHost: "localhost",
+                    redirectPath: "/auth/callback",
+                    additionalAuthorizeParameters: [
+                        "id_token_add_organizations": "true",
+                        "codex_cli_simplified_flow": "true",
+                        "originator": "Codex Desktop"
+                    ]
+                )
+            )
+        )
+
+        let oauth = try XCTUnwrap(account.resolvedDirectConfig?.oauth)
+
+        XCTAssertEqual(oauth.redirectPort, 1455)
     }
 
     func testClaudeDefaultOAuthUsesManualCodeFlow() throws {

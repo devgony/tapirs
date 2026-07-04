@@ -83,6 +83,7 @@
           "authorizationURL" : "https://auth.openai.com/oauth/authorize",
           "clientID" : "app_EMoamEEZ73f0CkXaXp7hrann",
           "redirectHost" : "localhost",
+          "redirectPort" : 1455,
           "redirectPath" : "/auth/callback",
           "scopes" : [
             "openid",
@@ -130,6 +131,7 @@
           "authorizationURL" : "https://auth.openai.com/oauth/authorize",
           "clientID" : "app_EMoamEEZ73f0CkXaXp7hrann",
           "redirectHost" : "localhost",
+          "redirectPort" : 1455,
           "redirectPath" : "/auth/callback",
           "scopes" : [
             "openid",

@@ -47,6 +47,7 @@ public struct OAuthProviderConfig: Codable, Equatable, Sendable {
     public var scopes: [String]
     public var redirectURI: String?
     public var redirectHost: String
+    public var redirectPort: UInt16?
     public var redirectPath: String
     public var additionalAuthorizeParameters: [String: String]
     public var manualCodeEntry: Bool?
@@ -59,6 +60,7 @@ public struct OAuthProviderConfig: Codable, Equatable, Sendable {
         scopes: [String] = [],
         redirectURI: String? = nil,
         redirectHost: String = "127.0.0.1",
+        redirectPort: UInt16? = nil,
         redirectPath: String = "/callback",
         additionalAuthorizeParameters: [String: String] = [:],
         manualCodeEntry: Bool? = nil,
@@ -70,6 +72,7 @@ public struct OAuthProviderConfig: Codable, Equatable, Sendable {
         self.scopes = scopes
         self.redirectURI = redirectURI
         self.redirectHost = redirectHost
+        self.redirectPort = redirectPort
         self.redirectPath = redirectPath
         self.additionalAuthorizeParameters = additionalAuthorizeParameters
         self.manualCodeEntry = manualCodeEntry
@@ -347,6 +350,7 @@ public extension DirectQuotaConfig {
                     "api.connectors.invoke"
                 ],
                 redirectHost: "localhost",
+                redirectPort: 1455,
                 redirectPath: "/auth/callback",
                 additionalAuthorizeParameters: [
                     "id_token_add_organizations": "true",
@@ -413,7 +417,10 @@ private extension OAuthProviderConfig {
             return base
         }
 
-        return override
+        var resolved = override
+        resolved.redirectPort = resolved.redirectPort ?? base.redirectPort
+        resolved.tokenRequestFormat = resolved.tokenRequestFormat ?? base.tokenRequestFormat
+        return resolved
     }
 
     var isKnownStaleClaudeDefault: Bool {

@@ -23,7 +23,11 @@ struct OAuthLoginCoordinator {
         let callbackServer = OAuthCallbackServer()
 
         do {
-            let redirectURI = try callbackServer.start(path: oauth.redirectPath, host: oauth.redirectHost)
+            let redirectURI = try callbackServer.start(
+                path: oauth.redirectPath,
+                host: oauth.redirectHost,
+                port: oauth.redirectPort
+            )
             let preparation = try service.prepareLogin(account: account, redirectURI: redirectURI)
 
             guard NSWorkspace.shared.open(preparation.authorizationURL) else {
