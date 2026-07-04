@@ -29,6 +29,11 @@ struct OAuthLoginCoordinator {
                 port: oauth.redirectPort
             )
             let preparation = try service.prepareLogin(account: account, redirectURI: redirectURI)
+            OAuthLoginDiagnostics.recordAuthorizationURL(
+                preparation.authorizationURL,
+                account: account,
+                redirectURI: preparation.redirectURI
+            )
 
             guard NSWorkspace.shared.open(preparation.authorizationURL) else {
                 throw OAuthLoginError.couldNotOpenBrowser
@@ -69,6 +74,11 @@ struct OAuthLoginCoordinator {
         }
 
         let preparation = try service.prepareLogin(account: account, redirectURI: redirectURI)
+        OAuthLoginDiagnostics.recordAuthorizationURL(
+            preparation.authorizationURL,
+            account: account,
+            redirectURI: preparation.redirectURI
+        )
 
         guard NSWorkspace.shared.open(preparation.authorizationURL) else {
             throw OAuthLoginError.couldNotOpenBrowser
@@ -127,6 +137,41 @@ struct OAuthLoginCoordinator {
         }
 
         return code
+    }
+}
+
+private enum OAuthLoginDiagnostics {
+    static func recordAuthorizationURL(
+        _ url: URL,
+        account: AccountConfig,
+        redirectURI: String
+    ) {
+        do {
+            guard let applicationSupport = FileManager.default.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+            ).first else {
+                return
+            }
+
+            let directory = applicationSupport.appendingPathComponent("Tapirs", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+            let outputURL = directory.appendingPathComponent("last-oauth-url.txt")
+            let text = """
+            observedAt: \(ISO8601DateFormatter().string(from: Date()))
+            accountID: \(account.id)
+            provider: \(account.provider.rawValue)
+            redirectURI: \(redirectURI)
+            authorizationURL:
+            \(url.absoluteString)
+            """
+
+            try text.write(to: outputURL, atomically: true, encoding: .utf8)
+            NSLog("Tapirs OAuth authorization URL saved to \(outputURL.path)")
+        } catch {
+            NSLog("Tapirs could not save OAuth authorization URL: \(error.localizedDescription)")
+        }
     }
 }
 
