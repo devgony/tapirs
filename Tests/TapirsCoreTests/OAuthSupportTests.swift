@@ -26,6 +26,7 @@ final class OAuthSupportTests: XCTestCase {
             codeVerifier: "verifier-value"
         )
         let components = try XCTUnwrap(URLComponents(url: preparation.authorizationURL, resolvingAgainstBaseURL: false))
+        let authorizationURL = preparation.authorizationURL.absoluteString
         let queryNames = (components.queryItems ?? []).map(\.name)
         let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in
             item.value.map { (item.name, $0) }
@@ -53,6 +54,8 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(query["code_challenge_method"], "S256")
         XCTAssertEqual(query["codex_cli_simplified_flow"], "true")
         XCTAssertEqual(query["originator"], "Codex Desktop")
+        XCTAssertTrue(authorizationURL.contains("redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback"))
+        XCTAssertFalse(authorizationURL.contains("redirect_uri=http://localhost:1455/auth/callback"))
     }
 
     func testCodexDefaultOAuthUsesCodexLoginShape() throws {
@@ -152,6 +155,7 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(query["redirect_uri"], "https://platform.claude.com/oauth/code/callback")
         XCTAssertEqual(query["scope"], "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload")
         XCTAssertEqual(query["code_challenge_method"], "S256")
+        XCTAssertTrue(preparation.authorizationURL.absoluteString.contains("redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback"))
     }
 
     func testBuildsClaudeTokenExchangeRequestAsJSON() throws {
@@ -204,6 +208,7 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertTrue(body?.contains("grant_type=authorization_code") == true)
         XCTAssertTrue(body?.contains("code=auth-code") == true)
         XCTAssertTrue(body?.contains("code_verifier=verifier-value") == true)
+        XCTAssertTrue(body?.contains("redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback") == true)
         XCTAssertTrue(body?.contains("state=state-value") == false)
     }
 

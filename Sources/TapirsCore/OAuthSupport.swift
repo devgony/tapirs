@@ -135,7 +135,7 @@ public struct OAuthLoginService: Sendable {
             codeChallenge: codeChallenge
         )
 
-        components.queryItems = queryItems
+        components.percentEncodedQuery = OAuthPercentEncoder.encodeQueryItems(queryItems)
 
         guard let authorizationURL = components.url else {
             throw OAuthLoginError.invalidAuthorizationURL
@@ -804,16 +804,43 @@ enum OAuthFormEncoder {
         values
             .sorted { $0.key < $1.key }
             .map { key, value in
-                "\(percentEncode(key))=\(percentEncode(value))"
+                "\(OAuthPercentEncoder.encode(key))=\(OAuthPercentEncoder.encode(value))"
             }
             .joined(separator: "&")
             .data(using: .utf8) ?? Data()
     }
+}
 
-    private static func percentEncode(_ value: String) -> String {
-        var allowed = CharacterSet.urlQueryAllowed
-        allowed.remove(charactersIn: ":#[]@!$&'()*+,;=")
-        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+enum OAuthPercentEncoder {
+    static func encodeQueryItems(_ queryItems: [URLQueryItem]) -> String {
+        queryItems
+            .map { item in
+                "\(encode(item.name))=\(encode(item.value ?? ""))"
+            }
+            .joined(separator: "&")
+    }
+
+    static func encode(_ value: String) -> String {
+        var encoded = ""
+
+        for byte in value.utf8 {
+            if isUnreserved(byte) {
+                encoded.append(Character(UnicodeScalar(byte)))
+            } else {
+                encoded.append(String(format: "%%%02X", byte))
+            }
+        }
+
+        return encoded
+    }
+
+    private static func isUnreserved(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 0x41...0x5A, 0x61...0x7A, 0x30...0x39, 0x2D, 0x2E, 0x5F, 0x7E:
+            return true
+        default:
+            return false
+        }
     }
 }
 
