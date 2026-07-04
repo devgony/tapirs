@@ -77,6 +77,20 @@ final class QuotaStore: ObservableObject {
         return now.timeIntervalSince(refreshedAt) > config.staleAfterSeconds
     }
 
+    func selectTrayWindow(id: String?) {
+        config.trayWindowID = id
+
+        do {
+            try configManager.save(config)
+        } catch {
+            NSLog("Tapirs could not save tray selection: \(error.localizedDescription)")
+        }
+    }
+
+    func toggleTrayWindow(id: String) {
+        selectTrayWindow(id: config.trayWindowID == id ? nil : id)
+    }
+
     func connectOAuth(accountID: String) {
         guard authenticatingAccountID == nil,
               let account = config.accounts.first(where: { $0.id == accountID }) else {

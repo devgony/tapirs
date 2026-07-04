@@ -47,6 +47,52 @@ final class QuotaCalculatorTests: XCTestCase {
         XCTAssertEqual(snapshot.mostConstrainedWindow?.id, "codex-b:5h")
     }
 
+    func testTrayWindowUsesSelectionOrFallsBackToMostConstrained() {
+        let snapshot = QuotaSnapshot(
+            accounts: [
+                AccountQuota(
+                    id: "claude",
+                    displayName: "Claude",
+                    provider: .claude,
+                    windows: [
+                        QuotaWindowSample(
+                            accountID: "claude",
+                            accountDisplayName: "Claude",
+                            provider: .claude,
+                            kind: .fiveHour,
+                            remainingPercent: 64
+                        ),
+                        QuotaWindowSample(
+                            accountID: "claude",
+                            accountDisplayName: "Claude",
+                            provider: .claude,
+                            kind: .fable,
+                            remainingPercent: 97
+                        )
+                    ]
+                ),
+                AccountQuota(
+                    id: "codex-b",
+                    displayName: "Codex B",
+                    provider: .codex,
+                    windows: [
+                        QuotaWindowSample(
+                            accountID: "codex-b",
+                            accountDisplayName: "Codex B",
+                            provider: .codex,
+                            kind: .fiveHour,
+                            remainingPercent: 9
+                        )
+                    ]
+                )
+            ]
+        )
+
+        XCTAssertEqual(snapshot.trayWindow(selectedID: nil)?.id, "codex-b:5h")
+        XCTAssertEqual(snapshot.trayWindow(selectedID: "claude:fable")?.remainingPercent, 97)
+        XCTAssertEqual(snapshot.trayWindow(selectedID: "missing:5h")?.id, "codex-b:5h")
+    }
+
     func testQuotaLevelsMatchPRDThresholds() {
         let thresholds = QuotaThresholds(warning: 30, critical: 10)
 

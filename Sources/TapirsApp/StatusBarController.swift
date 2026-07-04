@@ -81,9 +81,11 @@ final class StatusBarController: NSObject {
             return
         }
 
-        let remaining = snapshot.lowestRemainingPercent
+        let window = snapshot.trayWindow(selectedID: config.trayWindowID)
+        let remaining = window?.remainingPercent
         let title = remaining.map { String(format: "%02d", $0) } ?? "--"
-        let level = QuotaLevel.level(for: remaining, thresholds: config.thresholds)
+        let level = window?.level(thresholds: config.thresholds)
+            ?? QuotaLevel.level(for: nil, thresholds: config.thresholds)
         let color = statusColor(for: level)
         let font = NSFont.monospacedDigitSystemFont(
             ofSize: NSFont.systemFontSize,
@@ -97,7 +99,7 @@ final class StatusBarController: NSObject {
                 .foregroundColor: color
             ]
         )
-        button.setAccessibilityValue(accessibilityValue(for: snapshot, config: config))
+        button.setAccessibilityValue(accessibilityValue(for: window, thresholds: config.thresholds))
     }
 
     private func statusColor(for level: QuotaLevel) -> NSColor {
@@ -111,13 +113,13 @@ final class StatusBarController: NSObject {
         }
     }
 
-    private func accessibilityValue(for snapshot: QuotaSnapshot, config: TapirsConfig) -> String {
-        guard let window = snapshot.mostConstrainedWindow,
+    private func accessibilityValue(for window: QuotaWindowSample?, thresholds: QuotaThresholds) -> String {
+        guard let window,
               let remaining = window.remainingPercent else {
             return "Quota unknown"
         }
 
-        let level = window.level(thresholds: config.thresholds).rawValue
+        let level = window.level(thresholds: thresholds).rawValue
         return "\(window.accountDisplayName) \(window.kind.displayName), \(remaining)% left, \(level)"
     }
 

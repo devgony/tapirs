@@ -242,6 +242,7 @@ public struct TapirsConfig: Codable, Equatable, Sendable {
     public var refreshIntervalSeconds: TimeInterval
     public var staleAfterSeconds: TimeInterval
     public var launchAtLogin: Bool
+    public var trayWindowID: String?
     public var accounts: [AccountConfig]
 
     public init(
@@ -250,6 +251,7 @@ public struct TapirsConfig: Codable, Equatable, Sendable {
         refreshIntervalSeconds: TimeInterval = 600,
         staleAfterSeconds: TimeInterval = 300,
         launchAtLogin: Bool = false,
+        trayWindowID: String? = nil,
         accounts: [AccountConfig] = TapirsConfig.defaultAccounts()
     ) {
         self.warningThreshold = warningThreshold
@@ -257,6 +259,7 @@ public struct TapirsConfig: Codable, Equatable, Sendable {
         self.refreshIntervalSeconds = refreshIntervalSeconds
         self.staleAfterSeconds = staleAfterSeconds
         self.launchAtLogin = launchAtLogin
+        self.trayWindowID = trayWindowID
         self.accounts = accounts
     }
 
@@ -540,6 +543,18 @@ public struct QuotaSnapshot: Equatable, Sendable {
 
     public var lowestRemainingPercent: Int? {
         mostConstrainedWindow?.remainingPercent
+    }
+
+    public func window(id: String?) -> QuotaWindowSample? {
+        guard let id else {
+            return nil
+        }
+
+        return allWindows.first { $0.id == id }
+    }
+
+    public func trayWindow(selectedID: String?) -> QuotaWindowSample? {
+        window(id: selectedID) ?? mostConstrainedWindow
     }
 
     public var mostConstrainedWindow: QuotaWindowSample? {

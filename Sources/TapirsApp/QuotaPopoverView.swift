@@ -42,7 +42,15 @@ struct QuotaPopoverView: View {
                 .foregroundStyle(.secondary)
 
             if let window = store.snapshot.mostConstrainedWindow {
-                QuotaWindowRow(window: window, thresholds: store.config.thresholds, emphasized: true)
+                QuotaWindowRow(
+                    window: window,
+                    thresholds: store.config.thresholds,
+                    emphasized: true,
+                    isSelected: store.config.trayWindowID == nil,
+                    onSelect: {
+                        store.selectTrayWindow(id: nil)
+                    }
+                )
             } else {
                 HStack {
                     Text("Unknown")
@@ -67,7 +75,11 @@ struct QuotaPopoverView: View {
                         QuotaWindowRow(
                             window: window,
                             thresholds: store.config.thresholds,
-                            emphasized: false
+                            emphasized: false,
+                            isSelected: store.config.trayWindowID == window.id,
+                            onSelect: {
+                                store.toggleTrayWindow(id: window.id)
+                            }
                         )
                     }
 
@@ -127,31 +139,42 @@ private struct QuotaWindowRow: View {
     var window: QuotaWindowSample
     var thresholds: QuotaThresholds
     var emphasized: Bool
+    var isSelected: Bool
+    var onSelect: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(color)
-                .frame(width: 7, height: 7)
+        Button(action: onSelect) {
+            HStack(spacing: 8) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .frame(width: 13, height: 13)
 
-            Text(label)
-                .lineLimit(1)
+                Circle()
+                    .fill(color)
+                    .frame(width: 7, height: 7)
 
-            Spacer(minLength: 12)
+                Text(label)
+                    .lineLimit(1)
 
-            Text(remainingText)
-                .monospacedDigit()
-                .fontWeight(emphasized ? .semibold : .regular)
+                Spacer(minLength: 12)
 
-            Text(resetText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 74, alignment: .trailing)
+                Text(remainingText)
+                    .monospacedDigit()
+                    .fontWeight(emphasized ? .semibold : .regular)
+
+                Text(resetText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 74, alignment: .trailing)
+            }
         }
+        .buttonStyle(.plain)
         .font(emphasized ? .body : .subheadline)
-        .padding(emphasized ? EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8) : EdgeInsets())
-        .background(emphasized ? color.opacity(0.12) : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: emphasized ? 6 : 0))
+        .padding(rowPadding)
+        .background(rowBackground)
+        .clipShape(RoundedRectangle(cornerRadius: emphasized || isSelected ? 6 : 0))
+        .help(isSelected ? "Shown in menu bar" : "Show in menu bar")
     }
 
     private var label: String {
@@ -183,6 +206,20 @@ private struct QuotaWindowRow: View {
         case .critical, .exhausted:
             return .red
         }
+    }
+
+    private var rowPadding: EdgeInsets {
+        emphasized
+            ? EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8)
+            : EdgeInsets(top: 3, leading: 4, bottom: 3, trailing: 4)
+    }
+
+    private var rowBackground: Color {
+        if emphasized {
+            return color.opacity(0.12)
+        }
+
+        return isSelected ? Color.accentColor.opacity(0.10) : Color.clear
     }
 }
 
