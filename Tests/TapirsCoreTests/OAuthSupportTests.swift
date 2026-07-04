@@ -26,10 +26,23 @@ final class OAuthSupportTests: XCTestCase {
             codeVerifier: "verifier-value"
         )
         let components = try XCTUnwrap(URLComponents(url: preparation.authorizationURL, resolvingAgainstBaseURL: false))
+        let queryNames = (components.queryItems ?? []).map(\.name)
         let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).compactMap { item in
             item.value.map { (item.name, $0) }
         })
 
+        XCTAssertEqual(queryNames, [
+            "response_type",
+            "client_id",
+            "redirect_uri",
+            "scope",
+            "code_challenge",
+            "code_challenge_method",
+            "id_token_add_organizations",
+            "codex_cli_simplified_flow",
+            "state",
+            "originator"
+        ])
         XCTAssertEqual(components.scheme, "https")
         XCTAssertEqual(components.host, "auth.openai.com")
         XCTAssertEqual(components.path, "/oauth/authorize")

@@ -126,22 +126,14 @@ public struct OAuthLoginService: Sendable {
             throw OAuthLoginError.invalidAuthorizationURL
         }
 
-        var queryItems = [
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "client_id", value: config.clientID),
-            URLQueryItem(name: "redirect_uri", value: redirectURI),
-            URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "code_challenge", value: OAuthPKCE.codeChallenge(for: codeVerifier)),
-            URLQueryItem(name: "code_challenge_method", value: "S256")
-        ]
-
-        if config.scopes.isEmpty == false {
-            queryItems.append(URLQueryItem(name: "scope", value: config.scopes.joined(separator: " ")))
-        }
-
-        for (key, value) in config.additionalAuthorizeParameters.sorted(by: { $0.key < $1.key }) {
-            queryItems.append(URLQueryItem(name: key, value: value))
-        }
+        let codeChallenge = OAuthPKCE.codeChallenge(for: codeVerifier)
+        let queryItems = authorizeQueryItems(
+            account: account,
+            config: config,
+            redirectURI: redirectURI,
+            state: state,
+            codeChallenge: codeChallenge
+        )
 
         components.queryItems = queryItems
 
@@ -155,6 +147,83 @@ public struct OAuthLoginService: Sendable {
             state: state,
             codeVerifier: codeVerifier
         )
+    }
+
+    private func authorizeQueryItems(
+        account: AccountConfig,
+        config: OAuthProviderConfig,
+        redirectURI: String,
+        state: String,
+        codeChallenge: String
+    ) -> [URLQueryItem] {
+        if account.provider == .codex {
+            return codexAuthorizeQueryItems(
+                config: config,
+                redirectURI: redirectURI,
+                state: state,
+                codeChallenge: codeChallenge
+            )
+        }
+
+        var queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: config.clientID),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: codeChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256")
+        ]
+
+        if config.scopes.isEmpty == false {
+            queryItems.append(URLQueryItem(name: "scope", value: config.scopes.joined(separator: " ")))
+        }
+
+        for (key, value) in config.additionalAuthorizeParameters.sorted(by: { $0.key < $1.key }) {
+            queryItems.append(URLQueryItem(name: key, value: value))
+        }
+
+        return queryItems
+    }
+
+    private func codexAuthorizeQueryItems(
+        config: OAuthProviderConfig,
+        redirectURI: String,
+        state: String,
+        codeChallenge: String
+    ) -> [URLQueryItem] {
+        var queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: config.clientID),
+            URLQueryItem(name: "redirect_uri", value: redirectURI)
+        ]
+
+        if config.scopes.isEmpty == false {
+            queryItems.append(URLQueryItem(name: "scope", value: config.scopes.joined(separator: " ")))
+        }
+
+        queryItems.append(contentsOf: [
+            URLQueryItem(name: "code_challenge", value: codeChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256")
+        ])
+
+        var remainingParameters = config.additionalAuthorizeParameters
+        for key in ["id_token_add_organizations", "codex_cli_simplified_flow"] {
+            if let value = remainingParameters.removeValue(forKey: key) {
+                queryItems.append(URLQueryItem(name: key, value: value))
+            }
+        }
+
+        queryItems.append(URLQueryItem(name: "state", value: state))
+
+        if let originator = remainingParameters.removeValue(forKey: "originator") {
+            queryItems.append(URLQueryItem(name: "originator", value: originator))
+        }
+
+        for (key, value) in remainingParameters.sorted(by: { $0.key < $1.key }) {
+            queryItems.append(URLQueryItem(name: key, value: value))
+        }
+
+        return queryItems
     }
 
     public func exchangeCode(
