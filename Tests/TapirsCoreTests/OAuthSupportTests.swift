@@ -65,10 +65,11 @@ final class OAuthSupportTests: XCTestCase {
         let oauth = try XCTUnwrap(account.resolvedDirectConfig?.oauth)
 
         XCTAssertEqual(oauth.authorizationURL, "https://claude.com/cai/oauth/authorize")
-        XCTAssertEqual(oauth.tokenURL, "https://claude.ai/v1/oauth/token")
+        XCTAssertEqual(oauth.tokenURL, "https://platform.claude.com/v1/oauth/token")
         XCTAssertEqual(oauth.clientID, "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
         XCTAssertEqual(oauth.redirectURI, "https://platform.claude.com/oauth/code/callback")
         XCTAssertEqual(oauth.manualCodeEntry, true)
+        XCTAssertEqual(oauth.tokenRequestFormat, .json)
         XCTAssertEqual(oauth.additionalAuthorizeParameters["code"], "true")
         XCTAssertTrue(oauth.scopes.contains("user:sessions:claude_code"))
     }
@@ -102,6 +103,82 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(query["redirect_uri"], "https://platform.claude.com/oauth/code/callback")
         XCTAssertEqual(query["scope"], "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload")
         XCTAssertEqual(query["code_challenge_method"], "S256")
+    }
+
+    func testBuildsClaudeTokenExchangeRequestAsJSON() throws {
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude"
+        )
+        let service = OAuthLoginService()
+
+        let request = try service.makeExchangeCodeRequest(
+            account: account,
+            code: "auth-code",
+            redirectURI: "https://platform.claude.com/oauth/code/callback",
+            codeVerifier: "verifier-value",
+            state: "state-value"
+        )
+        let body = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+
+        XCTAssertEqual(request.url?.absoluteString, "https://platform.claude.com/v1/oauth/token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(object["grant_type"], "authorization_code")
+        XCTAssertEqual(object["code"], "auth-code")
+        XCTAssertEqual(object["redirect_uri"], "https://platform.claude.com/oauth/code/callback")
+        XCTAssertEqual(object["client_id"], "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
+        XCTAssertEqual(object["code_verifier"], "verifier-value")
+        XCTAssertEqual(object["state"], "state-value")
+    }
+
+    func testBuildsCodexTokenExchangeRequestAsForm() throws {
+        let account = AccountConfig(
+            id: "codex-a",
+            provider: .codex,
+            displayName: "Codex A"
+        )
+        let service = OAuthLoginService()
+
+        let request = try service.makeExchangeCodeRequest(
+            account: account,
+            code: "auth-code",
+            redirectURI: "http://localhost:1455/auth/callback",
+            codeVerifier: "verifier-value",
+            state: "state-value"
+        )
+        let body = String(data: try XCTUnwrap(request.httpBody), encoding: .utf8)
+
+        XCTAssertEqual(request.url?.absoluteString, "https://auth.openai.com/oauth/token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/x-www-form-urlencoded")
+        XCTAssertTrue(body?.contains("grant_type=authorization_code") == true)
+        XCTAssertTrue(body?.contains("code=auth-code") == true)
+        XCTAssertTrue(body?.contains("code_verifier=verifier-value") == true)
+        XCTAssertTrue(body?.contains("state=state-value") == false)
+    }
+
+    func testBuildsClaudeRefreshRequestAsJSON() throws {
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude"
+        )
+        let service = OAuthLoginService()
+
+        let request = try service.makeRefreshTokenRequest(
+            account: account,
+            refreshToken: "refresh-value"
+        )
+        let body = try XCTUnwrap(request.httpBody)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
+
+        XCTAssertEqual(request.url?.absoluteString, "https://platform.claude.com/v1/oauth/token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(object["grant_type"], "refresh_token")
+        XCTAssertEqual(object["refresh_token"], "refresh-value")
+        XCTAssertEqual(object["client_id"], "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
+        XCTAssertEqual(object["scope"], "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload")
     }
 
     func testManualOAuthCodeParserParsesCallbackURL() {
@@ -156,8 +233,30 @@ final class OAuthSupportTests: XCTestCase {
         let oauth = try XCTUnwrap(account.resolvedDirectConfig?.oauth)
 
         XCTAssertEqual(oauth.authorizationURL, "https://claude.com/cai/oauth/authorize")
-        XCTAssertEqual(oauth.tokenURL, "https://claude.ai/v1/oauth/token")
+        XCTAssertEqual(oauth.tokenURL, "https://platform.claude.com/v1/oauth/token")
         XCTAssertEqual(oauth.clientID, "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
+        XCTAssertEqual(oauth.tokenRequestFormat, .json)
+    }
+
+    func testStaleClaudeAIEndpointIsReplaced() throws {
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude",
+            direct: DirectQuotaConfig(
+                oauth: OAuthProviderConfig(
+                    authorizationURL: "https://claude.com/cai/oauth/authorize",
+                    tokenURL: "https://claude.ai/v1/oauth/token",
+                    clientID: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+                    redirectURI: "https://platform.claude.com/oauth/code/callback",
+                    manualCodeEntry: true
+                )
+            )
+        )
+        let oauth = try XCTUnwrap(account.resolvedDirectConfig?.oauth)
+
+        XCTAssertEqual(oauth.tokenURL, "https://platform.claude.com/v1/oauth/token")
+        XCTAssertEqual(oauth.tokenRequestFormat, .json)
     }
 
     func testParsesTokenResponse() throws {

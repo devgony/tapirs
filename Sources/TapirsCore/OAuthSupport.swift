@@ -162,28 +162,16 @@ public struct OAuthLoginService: Sendable {
         code: String,
         redirectURI: String,
         codeVerifier: String,
+        state: String? = nil,
         now: Date = Date()
     ) async throws -> OAuthTokenResponse {
-        guard let config = account.resolvedDirectConfig?.oauth else {
-            throw OAuthLoginError.missingOAuthConfig
-        }
-
-        guard let tokenURL = URL(string: config.tokenURL) else {
-            throw OAuthLoginError.invalidAuthorizationURL
-        }
-
-        var request = URLRequest(url: tokenURL)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 20
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.httpBody = OAuthFormEncoder.encode([
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": redirectURI,
-            "client_id": config.clientID,
-            "code_verifier": codeVerifier
-        ])
+        let request = try makeExchangeCodeRequest(
+            account: account,
+            code: code,
+            redirectURI: redirectURI,
+            codeVerifier: codeVerifier,
+            state: state
+        )
 
         let (data, response) = try await URLSession.shared.data(for: request)
 
@@ -206,24 +194,10 @@ public struct OAuthLoginService: Sendable {
         refreshToken: String,
         now: Date = Date()
     ) async throws -> OAuthTokenResponse {
-        guard let config = account.resolvedDirectConfig?.oauth else {
-            throw OAuthLoginError.missingOAuthConfig
-        }
-
-        guard let tokenURL = URL(string: config.tokenURL) else {
-            throw OAuthLoginError.invalidAuthorizationURL
-        }
-
-        var request = URLRequest(url: tokenURL)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 20
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.httpBody = OAuthFormEncoder.encode([
-            "grant_type": "refresh_token",
-            "refresh_token": refreshToken,
-            "client_id": config.clientID
-        ])
+        let request = try makeRefreshTokenRequest(
+            account: account,
+            refreshToken: refreshToken
+        )
 
         let (data, response) = try await URLSession.shared.data(for: request)
 
@@ -239,6 +213,78 @@ public struct OAuthLoginService: Sendable {
         }
 
         return try OAuthTokenParser.parse(data: data, now: now)
+    }
+
+    func makeExchangeCodeRequest(
+        account: AccountConfig,
+        code: String,
+        redirectURI: String,
+        codeVerifier: String,
+        state: String? = nil
+    ) throws -> URLRequest {
+        guard let config = account.resolvedDirectConfig?.oauth else {
+            throw OAuthLoginError.missingOAuthConfig
+        }
+
+        var values = [
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirectURI,
+            "client_id": config.clientID,
+            "code_verifier": codeVerifier
+        ]
+
+        if let state, config.resolvedTokenRequestFormat == .json {
+            values["state"] = state
+        }
+
+        return try makeTokenRequest(config: config, values: values)
+    }
+
+    func makeRefreshTokenRequest(
+        account: AccountConfig,
+        refreshToken: String
+    ) throws -> URLRequest {
+        guard let config = account.resolvedDirectConfig?.oauth else {
+            throw OAuthLoginError.missingOAuthConfig
+        }
+
+        var values = [
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+            "client_id": config.clientID
+        ]
+
+        if config.resolvedTokenRequestFormat == .json, config.scopes.isEmpty == false {
+            values["scope"] = config.scopes.joined(separator: " ")
+        }
+
+        return try makeTokenRequest(config: config, values: values)
+    }
+
+    private func makeTokenRequest(
+        config: OAuthProviderConfig,
+        values: [String: String]
+    ) throws -> URLRequest {
+        guard let tokenURL = URL(string: config.tokenURL) else {
+            throw OAuthLoginError.invalidAuthorizationURL
+        }
+
+        var request = URLRequest(url: tokenURL)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        switch config.resolvedTokenRequestFormat {
+        case .formURLEncoded:
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = OAuthFormEncoder.encode(values)
+        case .json:
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: values)
+        }
+
+        return request
     }
 
     private static func tokenErrorMessage(from data: Data) -> String? {
@@ -312,6 +358,20 @@ public struct OAuthLoginService: Sendable {
         } catch {
             throw OAuthLoginError.couldNotWriteToken
         }
+    }
+}
+
+private extension OAuthProviderConfig {
+    var resolvedTokenRequestFormat: OAuthTokenRequestFormat {
+        if let tokenRequestFormat {
+            return tokenRequestFormat
+        }
+
+        if tokenURL == "https://platform.claude.com/v1/oauth/token" {
+            return .json
+        }
+
+        return .formURLEncoded
     }
 }
 

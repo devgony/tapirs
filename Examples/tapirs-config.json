@@ -44,7 +44,8 @@
             "user:mcp_servers",
             "user:file_upload"
           ],
-          "tokenURL" : "https://claude.ai/v1/oauth/token"
+          "tokenRequestFormat" : "json",
+          "tokenURL" : "https://platform.claude.com/v1/oauth/token"
         },
         "organizationIDPath" : "oauthAccount.organizationUuid",
         "quotaPath" : "/api/oauth/usage",

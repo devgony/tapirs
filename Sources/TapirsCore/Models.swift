@@ -25,6 +25,11 @@ public enum QuotaProviderKind: String, Codable, Sendable {
     case mock
 }
 
+public enum OAuthTokenRequestFormat: String, Codable, Sendable {
+    case formURLEncoded
+    case json
+}
+
 public struct KeychainCredentialConfig: Codable, Equatable, Sendable {
     public var service: String
     public var account: String?
@@ -45,6 +50,7 @@ public struct OAuthProviderConfig: Codable, Equatable, Sendable {
     public var redirectPath: String
     public var additionalAuthorizeParameters: [String: String]
     public var manualCodeEntry: Bool?
+    public var tokenRequestFormat: OAuthTokenRequestFormat?
 
     public init(
         authorizationURL: String,
@@ -55,7 +61,8 @@ public struct OAuthProviderConfig: Codable, Equatable, Sendable {
         redirectHost: String = "127.0.0.1",
         redirectPath: String = "/callback",
         additionalAuthorizeParameters: [String: String] = [:],
-        manualCodeEntry: Bool? = nil
+        manualCodeEntry: Bool? = nil,
+        tokenRequestFormat: OAuthTokenRequestFormat? = nil
     ) {
         self.authorizationURL = authorizationURL
         self.tokenURL = tokenURL
@@ -66,6 +73,7 @@ public struct OAuthProviderConfig: Codable, Equatable, Sendable {
         self.redirectPath = redirectPath
         self.additionalAuthorizeParameters = additionalAuthorizeParameters
         self.manualCodeEntry = manualCodeEntry
+        self.tokenRequestFormat = tokenRequestFormat
     }
 }
 
@@ -293,7 +301,7 @@ public extension DirectQuotaConfig {
         headers: ["Accept": "application/json"],
         oauth: OAuthProviderConfig(
             authorizationURL: "https://claude.com/cai/oauth/authorize",
-            tokenURL: "https://claude.ai/v1/oauth/token",
+            tokenURL: "https://platform.claude.com/v1/oauth/token",
             clientID: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
             scopes: [
                 "org:create_api_key",
@@ -306,7 +314,8 @@ public extension DirectQuotaConfig {
             redirectURI: "https://platform.claude.com/oauth/code/callback",
             redirectPath: "/callback",
             additionalAuthorizeParameters: ["code": "true"],
-            manualCodeEntry: true
+            manualCodeEntry: true,
+            tokenRequestFormat: .json
         )
     )
 
@@ -409,7 +418,7 @@ private extension OAuthProviderConfig {
 
     var isKnownStaleClaudeDefault: Bool {
         authorizationURL == "https://platform.claude.com/oauth/authorize"
-            || tokenURL == "https://platform.claude.com/v1/oauth/token"
+            || tokenURL == "https://claude.ai/v1/oauth/token"
             || clientID == "https://claude.ai/oauth/claude-code-client-metadata"
     }
 

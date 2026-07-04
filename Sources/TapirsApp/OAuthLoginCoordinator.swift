@@ -49,7 +49,8 @@ struct OAuthLoginCoordinator {
                 account: account,
                 code: code,
                 redirectURI: preparation.redirectURI,
-                codeVerifier: preparation.codeVerifier
+                codeVerifier: preparation.codeVerifier,
+                state: preparation.state
             )
             try service.saveToken(token, for: account)
         } catch {
@@ -82,7 +83,8 @@ struct OAuthLoginCoordinator {
             account: account,
             code: manualCode.code,
             redirectURI: preparation.redirectURI,
-            codeVerifier: preparation.codeVerifier
+            codeVerifier: preparation.codeVerifier,
+            state: preparation.state
         )
         try service.saveToken(token, for: account)
     }
@@ -101,6 +103,9 @@ struct OAuthLoginCoordinator {
         input.placeholderString = "Authorization code"
         alert.accessoryView = input
         alert.window.initialFirstResponder = input
+        DispatchQueue.main.async {
+            input.window?.makeFirstResponder(input)
+        }
 
         let response = alert.runModal()
 
