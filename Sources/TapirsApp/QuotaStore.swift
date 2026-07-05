@@ -74,7 +74,8 @@ final class QuotaStore: ObservableObject {
             return true
         }
 
-        return now.timeIntervalSince(refreshedAt) > config.staleAfterSeconds
+        let refreshAge = max(config.staleAfterSeconds, config.refreshIntervalSeconds)
+        return now.timeIntervalSince(refreshedAt) > refreshAge
     }
 
     func selectTrayWindow(id: String?) {

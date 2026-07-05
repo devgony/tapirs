@@ -62,7 +62,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
             )
         }
 
-        var lastErrorMessage = "Could not refresh quota"
+        var firstErrorMessage: String?
 
         for url in urls {
             var request = URLRequest(url: url)
@@ -83,19 +83,19 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
                 let (data, response) = try await URLSession.shared.data(for: request)
 
                 guard let httpResponse = response as? HTTPURLResponse else {
-                    lastErrorMessage = "Invalid quota response"
+                    firstErrorMessage = firstErrorMessage ?? "Invalid quota response"
                     continue
                 }
 
                 guard (200..<300).contains(httpResponse.statusCode) else {
-                    lastErrorMessage = "Usage endpoint returned HTTP \(httpResponse.statusCode)"
+                    firstErrorMessage = firstErrorMessage ?? endpointErrorMessage(response: httpResponse)
                     continue
                 }
 
                 let parsed = try FlexibleQuotaParser.parse(data: data, account: account, observedAt: now)
 
                 guard parsed.parsedWindowCount > 0 else {
-                    lastErrorMessage = "No quota windows found"
+                    firstErrorMessage = firstErrorMessage ?? "No quota windows found"
                     continue
                 }
 
@@ -107,15 +107,48 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
                     errorMessage: nil
                 )
             } catch {
-                lastErrorMessage = "Could not refresh quota"
+                firstErrorMessage = firstErrorMessage ?? "Could not refresh quota"
             }
         }
 
         return unknownAccount(
             account,
             observedAt: now,
-            errorMessage: lastErrorMessage
+            errorMessage: firstErrorMessage ?? "Could not refresh quota"
         )
+    }
+
+    private func endpointErrorMessage(response: HTTPURLResponse) -> String {
+        var message = "Usage endpoint returned HTTP \(response.statusCode)"
+
+        if response.statusCode == 429,
+           let retryAfter = retryAfterValue(from: response) {
+            message += "; retry after \(retryAfter)"
+        }
+
+        return message
+    }
+
+    private func retryAfterValue(from response: HTTPURLResponse) -> String? {
+        for (key, value) in response.allHeaderFields {
+            guard String(describing: key).caseInsensitiveCompare("Retry-After") == .orderedSame else {
+                continue
+            }
+
+            let rawValue = String(describing: value)
+            guard let seconds = Int(rawValue.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                return rawValue
+            }
+
+            if seconds < 60 {
+                return "\(seconds)s"
+            }
+
+            let minutes = Int((Double(seconds) / 60).rounded(.up))
+            return "\(minutes)m"
+        }
+
+        return nil
     }
 
     private func directConfig(for account: AccountConfig) -> DirectQuotaConfig? {

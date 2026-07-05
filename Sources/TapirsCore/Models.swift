@@ -313,9 +313,7 @@ public extension DirectQuotaConfig {
         baseURL: "https://api.anthropic.com",
         quotaPath: "/api/oauth/usage",
         quotaPaths: [
-            "/api/oauth/usage",
-            "/api/claude_code/policy_limits",
-            "/api/rate-limits"
+            "/api/oauth/usage"
         ],
         environmentTokenNames: ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN"],
         keychainItems: [

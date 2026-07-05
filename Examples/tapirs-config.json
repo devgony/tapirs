@@ -50,9 +50,7 @@
         "organizationIDPath" : "oauthAccount.organizationUuid",
         "quotaPath" : "/api/oauth/usage",
         "quotaPaths" : [
-          "/api/oauth/usage",
-          "/api/claude_code/policy_limits",
-          "/api/rate-limits"
+          "/api/oauth/usage"
         ],
         "refreshTokenPath" : "refreshToken"
       },
