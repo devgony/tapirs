@@ -1,8 +1,25 @@
 import Foundation
 
+protocol OAuthTokenRefreshing: Sendable {
+    func refreshToken(
+        account: AccountConfig,
+        refreshToken: String,
+        now: Date
+    ) async throws -> OAuthTokenResponse
+
+    func saveToken(
+        _ token: OAuthTokenResponse,
+        preserving credentials: DirectCredentials,
+        for account: AccountConfig,
+        now: Date
+    ) throws
+}
+
+extension OAuthLoginService: OAuthTokenRefreshing {}
+
 public struct AuthenticatedQuotaProvider: QuotaProvider {
     private let credentialResolver: DirectCredentialResolver
-    private let oauthService: OAuthLoginService
+    private let oauthService: any OAuthTokenRefreshing
 
     public init() {
         self.credentialResolver = DirectCredentialResolver()
@@ -11,7 +28,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
 
     init(
         credentialResolver: DirectCredentialResolver = DirectCredentialResolver(),
-        oauthService: OAuthLoginService = OAuthLoginService()
+        oauthService: any OAuthTokenRefreshing = OAuthLoginService()
     ) {
         self.credentialResolver = credentialResolver
         self.oauthService = oauthService
@@ -29,19 +46,27 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
         var credentials = credentialResolver.credentials(for: account, config: directConfig)
 
         if credentials.shouldRefresh(now: now),
-           let refreshToken = credentials.refreshToken,
-           let refreshed = try? await oauthService.refreshToken(
-               account: account,
-               refreshToken: refreshToken,
-               now: now
-           ) {
-            try? oauthService.saveToken(
-                refreshed,
-                preserving: credentials,
-                for: account,
-                now: now
-            )
-            credentials = credentialResolver.credentials(for: account, config: directConfig)
+           let refreshToken = credentials.refreshToken {
+            do {
+                let refreshed = try await oauthService.refreshToken(
+                    account: account,
+                    refreshToken: refreshToken,
+                    now: now
+                )
+                try oauthService.saveToken(
+                    refreshed,
+                    preserving: credentials,
+                    for: account,
+                    now: now
+                )
+                credentials = credentialResolver.credentials(for: account, config: directConfig)
+            } catch {
+                return unknownAccount(
+                    account,
+                    observedAt: now,
+                    errorMessage: "OAuth refresh failed: \(error.localizedDescription)"
+                )
+            }
         }
 
         guard let accessToken = credentials.accessToken, accessToken.isEmpty == false else {

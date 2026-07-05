@@ -232,7 +232,7 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(object["grant_type"], "refresh_token")
         XCTAssertEqual(object["refresh_token"], "refresh-value")
         XCTAssertEqual(object["client_id"], "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
-        XCTAssertEqual(object["scope"], "org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload")
+        XCTAssertNil(object["scope"])
     }
 
     func testManualOAuthCodeParserParsesCallbackURL() {

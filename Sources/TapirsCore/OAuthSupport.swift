@@ -318,15 +318,11 @@ public struct OAuthLoginService: Sendable {
             throw OAuthLoginError.missingOAuthConfig
         }
 
-        var values = [
+        let values = [
             "grant_type": "refresh_token",
             "refresh_token": refreshToken,
             "client_id": config.clientID
         ]
-
-        if config.resolvedTokenRequestFormat == .json, config.scopes.isEmpty == false {
-            values["scope"] = config.scopes.joined(separator: " ")
-        }
 
         return try makeTokenRequest(config: config, values: values)
     }
