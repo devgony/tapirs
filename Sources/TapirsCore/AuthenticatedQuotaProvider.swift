@@ -126,7 +126,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
 
                 return AccountQuota(
                     id: account.id,
-                    displayName: account.displayName,
+                    displayName: account.displayTitle,
                     provider: account.provider,
                     windows: parsed.windows,
                     errorMessage: nil
@@ -233,7 +233,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
         let windows = QuotaWindowKind.defaultKinds(for: account.provider).map { kind in
             QuotaWindowSample(
                 accountID: account.id,
-                accountDisplayName: account.displayName,
+                accountDisplayName: account.displayTitle,
                 provider: account.provider,
                 kind: kind,
                 remainingPercent: nil,
@@ -244,7 +244,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
 
         return AccountQuota(
             id: account.id,
-            displayName: account.displayName,
+            displayName: account.displayTitle,
             provider: account.provider,
             windows: windows,
             errorMessage: errorMessage

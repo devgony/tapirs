@@ -234,6 +234,71 @@ public struct AccountConfig: Codable, Identifiable, Equatable, Sendable {
         self.snapshotPath = snapshotPath
         self.direct = direct
     }
+
+    public var providerDisplayName: String {
+        switch provider {
+        case .claude:
+            return "Claude"
+        case .codex:
+            return "Codex"
+        case .localSnapshot:
+            return "Snapshot"
+        case .mock:
+            return "Mock"
+        }
+    }
+
+    public var editableAccountName: String {
+        normalizedAccountName ?? ""
+    }
+
+    public var displayTitle: String {
+        switch provider {
+        case .claude, .codex:
+            guard let name = normalizedAccountName else {
+                return providerDisplayName
+            }
+
+            return "\(providerDisplayName) (\(name))"
+        case .localSnapshot, .mock:
+            return displayName
+        }
+    }
+
+    public mutating func setAccountName(_ name: String) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        displayName = trimmedName
+    }
+
+    private var normalizedAccountName: String? {
+        let rawName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard rawName.isEmpty == false else {
+            return nil
+        }
+
+        let providerName = providerDisplayName
+
+        if rawName == providerName {
+            return nil
+        }
+
+        let wrappedPrefix = "\(providerName) ("
+        if rawName.hasPrefix(wrappedPrefix), rawName.hasSuffix(")") {
+            let start = rawName.index(rawName.startIndex, offsetBy: wrappedPrefix.count)
+            let end = rawName.index(before: rawName.endIndex)
+            let wrappedName = rawName[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+            return wrappedName.isEmpty ? nil : wrappedName
+        }
+
+        let legacyPrefix = "\(providerName) "
+        if rawName.hasPrefix(legacyPrefix) {
+            let legacyName = rawName.dropFirst(legacyPrefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
+            return legacyName.isEmpty ? nil : legacyName
+        }
+
+        return rawName
+    }
 }
 
 public struct TapirsConfig: Codable, Equatable, Sendable {
@@ -268,36 +333,7 @@ public struct TapirsConfig: Codable, Equatable, Sendable {
     }
 
     public static func defaultAccounts() -> [AccountConfig] {
-        [
-            AccountConfig(
-                id: "claude",
-                provider: .claude,
-                displayName: "Claude",
-                snapshotPath: "~/Library/Application Support/Tapirs/claude-quota.json",
-                direct: DirectQuotaConfig.claudeDefault
-            ),
-            AccountConfig(
-                id: "codex-a",
-                provider: .codex,
-                displayName: "Codex A",
-                snapshotPath: "~/Library/Application Support/Tapirs/codex-a-quota.json",
-                direct: DirectQuotaConfig.codexDefault(
-                    authPaths: ["~/.codex/auth.json"]
-                )
-            ),
-            AccountConfig(
-                id: "codex-b",
-                provider: .codex,
-                displayName: "Codex B",
-                snapshotPath: "~/Library/Application Support/Tapirs/codex-b-quota.json",
-                direct: DirectQuotaConfig.codexDefault(
-                    authPaths: [
-                        "~/Library/Application Support/Tapirs/codex-b-auth.json",
-                        "~/.codex-b/auth.json"
-                    ]
-                )
-            )
-        ]
+        []
     }
 }
 

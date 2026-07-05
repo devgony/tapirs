@@ -3,7 +3,7 @@
     {
       "direct" : {
         "accessTokenPath" : "accessToken",
-        "authPath" : "~/Library/Application Support/Tapirs/claude-auth.json",
+        "authPath" : "~/Library/Application Support/Tapirs/claude-personal-auth.json",
         "baseURL" : "https://api.anthropic.com",
         "expiresAtPath" : "expiresAt",
         "environmentTokenNames" : [
@@ -54,18 +54,18 @@
         ],
         "refreshTokenPath" : "refreshToken"
       },
-      "displayName" : "Claude",
+      "displayName" : "Personal",
       "enabled" : true,
-      "id" : "claude",
+      "id" : "claude-personal",
       "provider" : "claude",
-      "snapshotPath" : "~/Library/Application Support/Tapirs/claude-quota.json"
+      "snapshotPath" : "~/Library/Application Support/Tapirs/claude-personal-quota.json"
     },
     {
       "direct" : {
         "accessTokenPath" : "tokens.access_token",
         "accountIDPath" : "tokens.account_id",
         "authPaths" : [
-          "~/.codex/auth.json"
+          "~/Library/Application Support/Tapirs/codex-work-auth.json"
         ],
         "baseURL" : "https://chatgpt.com/backend-api",
         "headers" : {
@@ -101,19 +101,18 @@
         ],
         "refreshTokenPath" : "tokens.refresh_token"
       },
-      "displayName" : "Codex A",
+      "displayName" : "Work",
       "enabled" : true,
-      "id" : "codex-a",
+      "id" : "codex-work",
       "provider" : "codex",
-      "snapshotPath" : "~/Library/Application Support/Tapirs/codex-a-quota.json"
+      "snapshotPath" : "~/Library/Application Support/Tapirs/codex-work-quota.json"
     },
     {
       "direct" : {
         "accessTokenPath" : "tokens.access_token",
         "accountIDPath" : "tokens.account_id",
         "authPaths" : [
-          "~/Library/Application Support/Tapirs/codex-b-auth.json",
-          "~/.codex-b/auth.json"
+          "~/Library/Application Support/Tapirs/codex-personal-auth.json"
         ],
         "baseURL" : "https://chatgpt.com/backend-api",
         "headers" : {
@@ -149,11 +148,11 @@
         ],
         "refreshTokenPath" : "tokens.refresh_token"
       },
-      "displayName" : "Codex B",
+      "displayName" : "Personal",
       "enabled" : true,
-      "id" : "codex-b",
+      "id" : "codex-personal",
       "provider" : "codex",
-      "snapshotPath" : "~/Library/Application Support/Tapirs/codex-b-quota.json"
+      "snapshotPath" : "~/Library/Application Support/Tapirs/codex-personal-quota.json"
     }
   ],
   "criticalThreshold" : 10,

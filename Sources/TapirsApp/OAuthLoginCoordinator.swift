@@ -108,7 +108,7 @@ struct OAuthLoginCoordinator {
         expectedState: String
     ) throws -> ManualOAuthCode {
         let alert = NSAlert()
-        alert.messageText = "Paste \(account.displayName) authorization code"
+        alert.messageText = "Paste \(account.displayTitle) authorization code"
         alert.informativeText = "Complete the browser sign-in, copy the code from the Claude page, then paste it here."
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Cancel")

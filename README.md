@@ -4,7 +4,7 @@
 
 Tapirs is a tiny native macOS menu bar app for watching AI coding quota limits.
 
-It is designed for one focused job: show the most constrained quota across one Claude Code account and two Codex accounts, then reveal the full 5-hour and weekly breakdown when clicked.
+It is designed for one focused job: show the most constrained quota across the Claude and Codex accounts you add, then reveal the full 5-hour and weekly breakdown when clicked.
 
 Status: direct-auth MVP implementation.
 
@@ -16,18 +16,18 @@ The menu bar should stay quiet most of the time. When a quota window gets low, T
 
 ## Core Idea
 
-Tapirs tracks six quota windows:
+Tapirs tracks quota windows for every enabled account:
 
 ```text
-Claude   5h, 1w
-Codex A  5h, 1w
-Codex B  5h, 1w
+Claude (Personal)  5h, 1w
+Codex (Work)       5h, 1w
+Codex (Personal)   5h, 1w
 ```
 
-The menu bar shows only the lowest remaining percentage across all six windows.
+The menu bar shows only the lowest remaining percentage across all known windows.
 
 ```text
-T 09
+09
 ```
 
 That means the most constrained quota window has 9% left. Click the menu bar item to see which account and window produced that value.
@@ -38,27 +38,27 @@ The displayed value is computed as:
 
 ```text
 min(
-  Claude 5h,
-  Claude 1w,
-  Codex A 5h,
-  Codex A 1w,
-  Codex B 5h,
-  Codex B 1w
+  Claude (Personal) 5h,
+  Claude (Personal) 1w,
+  Codex (Work) 5h,
+  Codex (Work) 1w,
+  Codex (Personal) 5h,
+  Codex (Personal) 1w
 )
 ```
 
 Example:
 
 ```text
-Claude   5h 82%   1w 41%
-Codex A  5h 55%   1w 77%
-Codex B  5h 09%   1w 31%
+Claude (Personal)  5h 82%   1w 41%
+Codex (Work)       5h 55%   1w 77%
+Codex (Personal)   5h 09%   1w 31%
 ```
 
 Menu bar:
 
 ```text
-T 09
+09
 ```
 
 ## Popover
@@ -69,17 +69,17 @@ Clicking the menu bar item opens a compact popover:
 Tapirs
 
 Most constrained
-Codex B 5h    09% left    resets 20:05
+Codex (Personal) 5h    09% left    resets 20:05
 
-Claude
+Claude (Personal)
 5h 82% left   resets 14:20
 1w 41% left   resets Jul 08
 
-Codex A
+Codex (Work)
 5h 55% left   resets 18:12
 1w 77% left   resets Jul 09
 
-Codex B
+Codex (Personal)
 5h 09% left   resets 20:05
 1w 31% left   resets Jul 10
 
@@ -98,7 +98,7 @@ Tapirs uses the lowest remaining quota as the main health signal.
 | Warning   | 11% to 30%       | Orange menu bar state            |
 | Critical  | 1% to 10%        | Red menu bar state               |
 | Exhausted | 0%               | Red state and macOS notification |
-| Unknown   | No readable data | `T --`                           |
+| Unknown   | No readable data | `--`                             |
 
 Notifications should be sent when a quota window first crosses warning, critical, or exhausted thresholds, and when a window resets.
 
@@ -115,20 +115,19 @@ The default lookup order is:
 - `~/Library/Application Support/Tapirs/claude-auth.json`
 - configured macOS Keychain service names
 
-Use `Settings` -> `Claude` -> `Connect` to create the Tapirs-managed OAuth token file without running the Claude CLI. Claude's web flow shows a code after sign-in; paste that code into Tapirs to finish.
+Use `Settings` -> `Add` -> `Claude`, set an account name, then click `Connect` to create a Tapirs-managed OAuth token file without running the Claude CLI. Claude's web flow shows a code after sign-in; paste that code into Tapirs to finish.
 
 Claude account metadata such as organization UUID is read from `~/.claude.json` when needed.
 
 ### Codex
 
-Tapirs tracks two Codex accounts by reading Codex auth JSON files directly and calling ChatGPT/Codex usage endpoints.
+Tapirs tracks Codex accounts by reading per-account auth JSON files directly and calling ChatGPT/Codex usage endpoints.
 
-The default paths are:
+Tapirs-managed Codex accounts use auth files like:
 
-- Codex A: `~/.codex/auth.json`
-- Codex B: `~/Library/Application Support/Tapirs/codex-b-auth.json`, then `~/.codex-b/auth.json`
+- `~/Library/Application Support/Tapirs/codex-xxxxxxxx-auth.json`
 
-Use `Settings` -> `Codex A` or `Codex B` -> `Connect` to open the OpenAI web auth flow and save tokens directly. Tapirs reads `tokens.access_token` and `tokens.account_id` from those auth files. The account id is sent as `ChatGPT-Account-Id`.
+Use `Settings` -> `Add` -> `Codex`, set an account name, then click `Connect` to open the OpenAI web auth flow and save tokens directly. Tapirs reads `tokens.access_token` and `tokens.account_id` from those auth files. The account id is sent as `ChatGPT-Account-Id`.
 
 ## Privacy
 
@@ -145,9 +144,9 @@ Tapirs should be local-first.
 Included:
 
 - Native macOS menu bar app
-- `T 09` style lowest-quota display
+- `09` style lowest-quota display
 - Claude 5h and 1w quota
-- Two Codex accounts with 5h and 1w quota
+- Dynamic Claude and Codex accounts with 5h and 1w quota
 - Compact popover with all tracked windows
 - Warning, critical, and exhausted states
 - macOS notifications
@@ -224,12 +223,11 @@ On first launch, Tapirs creates:
 ~/Library/Application Support/Tapirs/config.json
 ```
 
-The default config tracks:
+New configs start with an empty account list. Add accounts from the settings window:
 
 ```text
-Claude   direct OAuth usage lookup
-Codex A  ~/.codex/auth.json
-Codex B  ~/Library/Application Support/Tapirs/codex-b-auth.json or ~/.codex-b/auth.json
+Claude  direct OAuth usage lookup
+Codex   direct OAuth usage lookup
 ```
 
 An example config is available at `Examples/tapirs-config.json`.
@@ -313,7 +311,7 @@ Each account snapshot can use this shape:
 }
 ```
 
-Tapirs also accepts snake_case fields such as `remaining_percent`, `reset_at`, and `observed_at`. Missing or unreadable snapshots are shown as `T --` / unknown instead of inventing quota values.
+Tapirs also accepts snake_case fields such as `remaining_percent`, `reset_at`, and `observed_at`. Missing or unreadable snapshots are shown as `--` / unknown instead of inventing quota values.
 
 ## Logo
 

@@ -42,7 +42,7 @@ public struct LocalSnapshotProvider: QuotaProvider {
 
             return AccountQuota(
                 id: account.id,
-                displayName: account.displayName,
+                displayName: account.displayTitle,
                 provider: account.provider,
                 windows: windows,
                 errorMessage: nil
@@ -65,7 +65,7 @@ public struct LocalSnapshotProvider: QuotaProvider {
         guard let window = document.window(for: kind) else {
             return QuotaWindowSample(
                 accountID: account.id,
-                accountDisplayName: account.displayName,
+                accountDisplayName: account.displayTitle,
                 provider: account.provider,
                 kind: kind,
                 remainingPercent: nil,
@@ -76,7 +76,7 @@ public struct LocalSnapshotProvider: QuotaProvider {
 
         return QuotaWindowSample(
             accountID: account.id,
-            accountDisplayName: account.displayName,
+            accountDisplayName: account.displayTitle,
             provider: account.provider,
             kind: kind,
             remainingPercent: window.remainingPercent,
@@ -94,7 +94,7 @@ public struct LocalSnapshotProvider: QuotaProvider {
         let windows = QuotaWindowKind.defaultKinds(for: account.provider).map { kind in
             QuotaWindowSample(
                 accountID: account.id,
-                accountDisplayName: account.displayName,
+                accountDisplayName: account.displayTitle,
                 provider: account.provider,
                 kind: kind,
                 remainingPercent: nil,
@@ -105,7 +105,7 @@ public struct LocalSnapshotProvider: QuotaProvider {
 
         return AccountQuota(
             id: account.id,
-            displayName: account.displayName,
+            displayName: account.displayTitle,
             provider: account.provider,
             windows: windows,
             errorMessage: errorMessage
@@ -124,7 +124,7 @@ public struct MockQuotaProvider: QuotaProvider {
         let windows = [
             QuotaWindowSample(
                 accountID: account.id,
-                accountDisplayName: account.displayName,
+                accountDisplayName: account.displayTitle,
                 provider: account.provider,
                 kind: .fiveHour,
                 remainingPercent: fiveHour,
@@ -133,7 +133,7 @@ public struct MockQuotaProvider: QuotaProvider {
             ),
             QuotaWindowSample(
                 accountID: account.id,
-                accountDisplayName: account.displayName,
+                accountDisplayName: account.displayTitle,
                 provider: account.provider,
                 kind: .weekly,
                 remainingPercent: weekly,
@@ -144,7 +144,7 @@ public struct MockQuotaProvider: QuotaProvider {
 
         return AccountQuota(
             id: account.id,
-            displayName: account.displayName,
+            displayName: account.displayTitle,
             provider: account.provider,
             windows: windows
         )

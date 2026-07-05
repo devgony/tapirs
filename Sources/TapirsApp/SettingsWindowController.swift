@@ -8,7 +8,7 @@ final class SettingsWindowController: NSWindowController {
         let rootView = TapirsSettingsView(store: store)
         let hostingController = NSHostingController(rootView: rootView)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 500),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -38,21 +38,62 @@ private struct TapirsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Accounts")
-                .font(.headline)
+            HStack {
+                Text("Accounts")
+                    .font(.headline)
 
-            VStack(spacing: 10) {
+                Spacer()
+
+                Menu {
+                    Button {
+                        store.addAccount(provider: .claude)
+                    } label: {
+                        Label("Claude", systemImage: "sparkles")
+                    }
+
+                    Button {
+                        store.addAccount(provider: .codex)
+                    } label: {
+                        Label("Codex", systemImage: "terminal")
+                    }
+                } label: {
+                    Label("Add", systemImage: "plus")
+                }
+                .menuStyle(.borderlessButton)
+            }
+
+            List {
                 ForEach(store.config.accounts) { account in
-                    AccountAuthRow(
+                    AccountSettingsRow(
                         account: account,
+                        accountName: Binding(
+                            get: {
+                                store.config.accounts.first { $0.id == account.id }?.editableAccountName ?? ""
+                            },
+                            set: { store.renameAccount(id: account.id, accountName: $0) }
+                        ),
+                        isEnabled: Binding(
+                            get: {
+                                store.config.accounts.first { $0.id == account.id }?.enabled ?? false
+                            },
+                            set: { store.setAccountEnabled(id: account.id, enabled: $0) }
+                        ),
                         isAuthenticating: store.authenticatingAccountID == account.id,
                         isBusy: store.authenticatingAccountID != nil,
                         onConnect: {
                             store.connectOAuth(accountID: account.id)
+                        },
+                        onDelete: {
+                            store.removeAccount(id: account.id)
                         }
                     )
+                    .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                }
+                .onMove { source, destination in
+                    store.moveAccounts(from: source, to: destination)
                 }
             }
+            .listStyle(.inset)
 
             if let message = store.authMessage {
                 Text(message)
@@ -65,46 +106,75 @@ private struct TapirsSettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(20)
-        .frame(width: 420, height: 360)
+        .frame(width: 560, height: 500)
     }
 }
 
-private struct AccountAuthRow: View {
+private struct AccountSettingsRow: View {
     var account: AccountConfig
+    @Binding var accountName: String
+    @Binding var isEnabled: Bool
     var isAuthenticating: Bool
     var isBusy: Bool
     var onConnect: () -> Void
+    var onDelete: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .frame(width: 16)
+                .help("Reorder")
+
             Image(systemName: iconName)
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: 24)
                 .foregroundStyle(.secondary)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(account.displayName)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(account.providerDisplayName)
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+
+                    TextField("Account name", text: $accountName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 130)
+                }
 
                 Text(statusText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
+
+            Toggle("Enabled", isOn: $isEnabled)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(isBusy)
 
             Button(action: onConnect) {
                 if isAuthenticating {
                     ProgressView()
                         .controlSize(.small)
+                        .frame(width: 18, height: 18)
                 } else {
                     Label(buttonTitle, systemImage: "link")
                 }
             }
-            .disabled(isBusy || account.resolvedDirectConfig?.oauth == nil)
+            .disabled(isBusy || account.resolvedDirectConfig?.oauth == nil || isEnabled == false)
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
+
+            Button(role: .destructive, action: onDelete) {
+                Label("Delete", systemImage: "trash")
+                    .labelStyle(.iconOnly)
+            }
+            .disabled(isBusy)
+            .buttonStyle(.borderless)
+            .help("Delete")
         }
         .padding(10)
         .background(Color(nsColor: .controlBackgroundColor))

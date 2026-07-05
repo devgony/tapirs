@@ -37,7 +37,7 @@ enum FlexibleQuotaParser {
         guard let candidate = bestCandidate(for: kind, in: candidates) else {
             return QuotaWindowSample(
                 accountID: account.id,
-                accountDisplayName: account.displayName,
+                accountDisplayName: account.displayTitle,
                 provider: account.provider,
                 kind: kind,
                 remainingPercent: nil,
@@ -48,7 +48,7 @@ enum FlexibleQuotaParser {
 
         return QuotaWindowSample(
             accountID: account.id,
-            accountDisplayName: account.displayName,
+            accountDisplayName: account.displayTitle,
             provider: account.provider,
             kind: kind,
             remainingPercent: candidate.remainingPercent,
