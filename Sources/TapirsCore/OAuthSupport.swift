@@ -83,6 +83,7 @@ public struct OAuthTokenResponse: Equatable, Sendable {
     public var scope: String?
     public var expiresAt: Date?
     public var accountID: String?
+    public var accountName: String?
     public var rawFields: [String: String]
 
     public init(
@@ -93,6 +94,7 @@ public struct OAuthTokenResponse: Equatable, Sendable {
         scope: String? = nil,
         expiresAt: Date? = nil,
         accountID: String? = nil,
+        accountName: String? = nil,
         rawFields: [String: String] = [:]
     ) {
         self.accessToken = accessToken
@@ -102,6 +104,7 @@ public struct OAuthTokenResponse: Equatable, Sendable {
         self.scope = scope
         self.expiresAt = expiresAt
         self.accountID = accountID
+        self.accountName = accountName
         self.rawFields = rawFields
     }
 }
@@ -867,6 +870,7 @@ enum OAuthTokenParser {
             in: dictionary,
             paths: ["account_id", "accountId", "account.id", "tokens.account_id"]
         ) ?? idToken.flatMap(JWTClaims.accountID)
+        let accountName = accountName(from: dictionary) ?? idToken.flatMap(JWTClaims.accountName)
 
         return OAuthTokenResponse(
             accessToken: accessToken,
@@ -876,7 +880,30 @@ enum OAuthTokenParser {
             scope: JSONPath.string(in: dictionary, path: "scope"),
             expiresAt: expiresAt,
             accountID: accountID,
+            accountName: accountName,
             rawFields: stringFields(from: dictionary)
+        )
+    }
+
+    private static func accountName(from dictionary: [String: Any]) -> String? {
+        JSONPath.firstString(
+            in: dictionary,
+            paths: [
+                "email",
+                "account.email",
+                "user.email",
+                "profile.email",
+                "preferred_username",
+                "account.name",
+                "account.display_name",
+                "user.name",
+                "profile.name",
+                "name",
+                "display_name",
+                "displayName",
+                "username",
+                "login"
+            ]
         )
     }
 
@@ -1002,23 +1029,56 @@ struct OAuthTokenSet: Codable, Equatable {
 
 enum JWTClaims {
     static func accountID(from idToken: String) -> String? {
-        let segments = idToken.split(separator: ".")
-
-        guard segments.count >= 2,
-              let payloadData = base64URLDecode(String(segments[1])),
-              let object = try? JSONSerialization.jsonObject(with: payloadData) else {
-            return nil
-        }
-
-        return JSONPath.firstString(
-            in: object,
-            paths: [
+        string(
+            in: idToken,
+            keys: [
                 "account_id",
                 "accountId",
                 "https://api.openai.com/account_id",
                 "https://api.openai.com/accountId"
             ]
         )
+    }
+
+    static func accountName(from idToken: String) -> String? {
+        string(
+            in: idToken,
+            keys: [
+                "email",
+                "preferred_username",
+                "name",
+                "nickname",
+                "https://api.openai.com/email",
+                "https://api.openai.com/name"
+            ]
+        )
+    }
+
+    private static func string(in idToken: String, keys: [String]) -> String? {
+        guard let object = payloadObject(from: idToken) else {
+            return nil
+        }
+
+        if let dictionary = object as? [String: Any] {
+            for key in keys {
+                if let value = JSONPath.string(from: dictionary[key] as Any) {
+                    return value
+                }
+            }
+        }
+
+        return JSONPath.firstString(in: object, paths: keys)
+    }
+
+    private static func payloadObject(from idToken: String) -> Any? {
+        let segments = idToken.split(separator: ".")
+
+        guard segments.count >= 2,
+              let payloadData = base64URLDecode(String(segments[1])) else {
+            return nil
+        }
+
+        return try? JSONSerialization.jsonObject(with: payloadData)
     }
 
     private static func base64URLDecode(_ value: String) -> Data? {

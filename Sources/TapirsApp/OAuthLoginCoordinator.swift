@@ -6,20 +6,19 @@ import TapirsCore
 struct OAuthLoginCoordinator {
     private let service = OAuthLoginService()
 
-    func login(account: AccountConfig) async throws {
+    func login(account: AccountConfig) async throws -> OAuthTokenResponse {
         guard let oauth = account.resolvedDirectConfig?.oauth else {
             throw OAuthLoginError.missingOAuthConfig
         }
 
         if oauth.manualCodeEntry == true {
-            try await loginWithManualCode(account: account, oauth: oauth)
-            return
+            return try await loginWithManualCode(account: account, oauth: oauth)
         }
 
-        try await loginWithCallback(account: account, oauth: oauth)
+        return try await loginWithCallback(account: account, oauth: oauth)
     }
 
-    private func loginWithCallback(account: AccountConfig, oauth: OAuthProviderConfig) async throws {
+    private func loginWithCallback(account: AccountConfig, oauth: OAuthProviderConfig) async throws -> OAuthTokenResponse {
         let callbackServer = OAuthCallbackServer()
 
         do {
@@ -62,13 +61,14 @@ struct OAuthLoginCoordinator {
                 state: preparation.state
             )
             try service.saveToken(token, for: account)
+            return token
         } catch {
             callbackServer.cancel()
             throw error
         }
     }
 
-    private func loginWithManualCode(account: AccountConfig, oauth: OAuthProviderConfig) async throws {
+    private func loginWithManualCode(account: AccountConfig, oauth: OAuthProviderConfig) async throws -> OAuthTokenResponse {
         guard let redirectURI = oauth.redirectURI else {
             throw OAuthLoginError.invalidAuthorizationURL
         }
@@ -101,6 +101,7 @@ struct OAuthLoginCoordinator {
             state: preparation.state
         )
         try service.saveToken(token, for: account)
+        return token
     }
 
     private func promptForAuthorizationCode(

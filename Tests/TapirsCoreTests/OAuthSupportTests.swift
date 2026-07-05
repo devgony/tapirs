@@ -350,6 +350,38 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(token.accountID, "account-123")
     }
 
+    func testParsesAccountNameFromTokenResponse() throws {
+        let data = """
+        {
+          "access_token": "access",
+          "email": "person@example.com"
+        }
+        """.data(using: .utf8)!
+
+        let token = try OAuthTokenParser.parse(data: data, now: Date(timeIntervalSince1970: 100))
+
+        XCTAssertEqual(token.accountName, "person@example.com")
+    }
+
+    func testParsesAccountNameFromIDToken() throws {
+        let idToken = makeUnsignedJWT(payload: [
+            "email": "codex@example.com",
+            "name": "Codex User",
+            "https://api.openai.com/account_id": "account-from-id-token"
+        ])
+        let data = """
+        {
+          "access_token": "access",
+          "id_token": "\(idToken)"
+        }
+        """.data(using: .utf8)!
+
+        let token = try OAuthTokenParser.parse(data: data, now: Date(timeIntervalSince1970: 100))
+
+        XCTAssertEqual(token.accountName, "codex@example.com")
+        XCTAssertEqual(token.accountID, "account-from-id-token")
+    }
+
     func testCallbackServerStartsWithLoopbackRedirectURI() throws {
         let server = OAuthCallbackServer()
 
@@ -370,4 +402,21 @@ final class OAuthSupportTests: XCTestCase {
             "http://localhost:1455/auth/callback"
         )
     }
+}
+
+private func makeUnsignedJWT(payload: [String: String]) -> String {
+    let headerData = try! JSONSerialization.data(withJSONObject: ["alg": "none"])
+    let payloadData = try! JSONSerialization.data(withJSONObject: payload)
+    return [
+        base64URLEncoded(headerData),
+        base64URLEncoded(payloadData),
+        ""
+    ].joined(separator: ".")
+}
+
+private func base64URLEncoded(_ data: Data) -> String {
+    data.base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-")
+        .replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: "=", with: "")
 }

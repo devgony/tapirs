@@ -159,11 +159,16 @@ final class QuotaStore: ObservableObject {
 
         Task {
             do {
-                try await OAuthLoginCoordinator().login(account: account)
+                let token = try await OAuthLoginCoordinator().login(account: account)
 
                 await MainActor.run {
+                    let displayTitle = self.applyOAuthAccountName(
+                        token.accountName,
+                        toAccountID: accountID
+                    ) ?? account.displayTitle
+
                     self.authenticatingAccountID = nil
-                    self.authMessage = "\(account.displayTitle) connected"
+                    self.authMessage = "\(displayTitle) connected"
                     self.reloadConfigAndRefresh()
                 }
             } catch {
@@ -173,6 +178,18 @@ final class QuotaStore: ObservableObject {
                 }
             }
         }
+    }
+
+    private func applyOAuthAccountName(_ accountName: String?, toAccountID accountID: String) -> String? {
+        guard let accountName,
+              let index = config.accounts.firstIndex(where: { $0.id == accountID }) else {
+            return nil
+        }
+
+        config.accounts[index].setAccountName(accountName)
+        saveConfig()
+        applyConfigToSnapshot()
+        return config.accounts[index].displayTitle
     }
 
     private func makeManagedAccount(provider: QuotaProviderKind) -> AccountConfig {
