@@ -150,9 +150,19 @@ private struct AccountSettingsRow: View {
 
             Spacer(minLength: 8)
 
-            Toggle("Enabled", isOn: $isEnabled)
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            HStack(spacing: 5) {
+                Image(systemName: isEnabled ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isEnabled ? Color.accentColor : .secondary)
+                    .frame(width: 16)
+
+                Toggle("", isOn: $isEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+            .help(isEnabled ? "Enabled" : "Disabled")
+            .accessibilityLabel("Enabled")
                 .disabled(isBusy)
 
             Button(action: onConnect) {
