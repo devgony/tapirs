@@ -38,4 +38,52 @@ final class AccountConfigTests: XCTestCase {
     func testDefaultAccountsAreUserManaged() {
         XCTAssertTrue(TapirsConfig.defaultAccounts().isEmpty)
     }
+
+    func testLegacyCodexADefaultUsesTapirsAuthOnly() throws {
+        let account = AccountConfig(
+            id: "codex-a",
+            provider: .codex,
+            displayName: "A"
+        )
+
+        let direct = try XCTUnwrap(account.resolvedDirectConfig)
+
+        XCTAssertEqual(
+            direct.authPaths,
+            [
+                "~/Library/Application Support/Tapirs/codex-a-auth.json"
+            ]
+        )
+        XCTAssertEqual(
+            direct.primaryWritableAuthPath,
+            "~/Library/Application Support/Tapirs/codex-a-auth.json"
+        )
+    }
+
+    func testLegacyCodexBDefaultUsesTapirsAuthOnly() throws {
+        let account = AccountConfig(
+            id: "codex-b",
+            provider: .codex,
+            displayName: "B"
+        )
+
+        let direct = try XCTUnwrap(account.resolvedDirectConfig)
+
+        XCTAssertEqual(
+            direct.authPaths,
+            [
+                "~/Library/Application Support/Tapirs/codex-b-auth.json"
+            ]
+        )
+        XCTAssertEqual(
+            direct.primaryWritableAuthPath,
+            "~/Library/Application Support/Tapirs/codex-b-auth.json"
+        )
+    }
+
+    func testCodexCLIAuthPathIsReadOnlyForOAuthWrites() {
+        let direct = DirectQuotaConfig(authPaths: ["~/.codex/auth.json"])
+
+        XCTAssertNil(direct.primaryWritableAuthPath)
+    }
 }

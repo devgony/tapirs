@@ -244,7 +244,7 @@ Tapirs includes OAuth flows for Claude and Codex:
 4. Complete the web sign-in in the browser.
 5. For Claude, paste the code shown by the Claude page back into Tapirs.
 
-Tapirs uses PKCE, exchanges the authorization code itself, and writes the resulting token JSON to the account's configured auth path. Codex uses a one-shot loopback callback server. Claude uses Anthropic's code page and a paste-back prompt. Tapirs does not invoke `claude`, `codex`, or any other CLI during login.
+Tapirs uses PKCE, exchanges the authorization code itself, and writes the resulting token JSON to the account's Tapirs-managed auth path. Codex uses a one-shot loopback callback server. Claude uses Anthropic's code page and a paste-back prompt. Tapirs does not invoke `claude`, `codex`, or any other CLI during login.
 
 Claude OAuth token requests use Anthropic's JSON token endpoint format. Codex OAuth uses a loopback callback on `http://localhost:1455/auth/callback`, matching the Codex CLI redirect URI, and token requests use the standard form-encoded format.
 
@@ -257,7 +257,7 @@ Each account can override its direct connection and OAuth settings:
   "provider": "codex",
   "direct": {
     "authPaths": [
-      "~/.codex/auth.json"
+      "~/Library/Application Support/Tapirs/codex-work-auth.json"
     ],
     "accessTokenPath": "tokens.access_token",
     "accountIDPath": "tokens.account_id",

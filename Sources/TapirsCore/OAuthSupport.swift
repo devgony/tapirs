@@ -1104,6 +1104,21 @@ public extension AccountConfig {
 
 extension DirectQuotaConfig {
     var primaryWritableAuthPath: String? {
-        authPath ?? authPaths?.first
+        if let authPath, authPath.isTapirsWritableAuthPath {
+            return authPath
+        }
+
+        return authPaths?.first { $0.isTapirsWritableAuthPath }
+    }
+}
+
+private extension String {
+    var isTapirsWritableAuthPath: Bool {
+        switch self {
+        case "~/.codex/auth.json", "~/.codex-b/auth.json":
+            return false
+        default:
+            return true
+        }
     }
 }

@@ -422,16 +422,25 @@ public extension DirectQuotaConfig {
         case .claude:
             return .claudeDefault
         case .codex:
+            let managedAuthPath = "~/Library/Application Support/Tapirs/\(account.id)-auth.json"
+
             if account.id == "codex-b" {
                 return .codexDefault(
                     authPaths: [
-                        "~/Library/Application Support/Tapirs/codex-b-auth.json",
-                        "~/.codex-b/auth.json"
+                        "~/Library/Application Support/Tapirs/codex-b-auth.json"
                     ]
                 )
             }
 
-            return .codexDefault(authPaths: ["~/.codex/auth.json"])
+            if account.id == "codex-a" {
+                return .codexDefault(
+                    authPaths: [
+                        managedAuthPath
+                    ]
+                )
+            }
+
+            return .codexDefault(authPaths: [managedAuthPath])
         case .localSnapshot, .mock:
             return nil
         }
