@@ -69,19 +69,19 @@ Clicking the menu bar item opens a compact popover:
 Tapirs
 
 Most constrained
-Codex (Personal) 5h    09% left    7/4 20:05
+Codex (Personal) 5h    09% left    07/04 20:05
 
 Claude (Personal)
-5h 82% left   7/4 14:20
-1w 41% left   7/8 00:00
+5h 82% left   07/04 14:20
+1w 41% left   07/08 00:00
 
 Codex (Work)
-5h 55% left   7/4 18:12
-1w 77% left   7/9 00:00
+5h 55% left   07/04 18:12
+1w 77% left   07/09 00:00
 
 Codex (Personal)
-5h 09% left   7/4 20:05
-1w 31% left   7/10 00:00
+5h 09% left   07/04 20:05
+1w 31% left   07/10 00:00
 
 Last refresh 2m ago
 Refresh

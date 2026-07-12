@@ -226,7 +226,7 @@ private struct QuotaWindowRow: View {
 private enum ResetDateFormatter {
     static func string(from date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "M/d HH:mm"
+        formatter.dateFormat = "MM/dd HH:mm"
         return formatter.string(from: date)
     }
 }
