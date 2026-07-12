@@ -192,7 +192,7 @@ private struct QuotaWindowRow: View {
             return ""
         }
 
-        return "resets \(ResetDateFormatter.string(from: resetAt))"
+        return ResetDateFormatter.string(from: resetAt)
     }
 
     private var color: Color {
@@ -224,17 +224,9 @@ private struct QuotaWindowRow: View {
 }
 
 private enum ResetDateFormatter {
-    static func string(from date: Date, now: Date = Date()) -> String {
-        let calendar = Calendar.current
-
-        if calendar.isDate(date, inSameDayAs: now) {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "HH:mm"
-            return formatter.string(from: date)
-        }
-
+    static func string(from date: Date) -> String {
         let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("MMM d")
+        formatter.dateFormat = "M/d H:mm"
         return formatter.string(from: date)
     }
 }

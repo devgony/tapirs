@@ -103,19 +103,19 @@ T 09
 Tapirs
 
 Most constrained
-Codex B 5h    09% left    resets 20:05
+Codex B 5h    09% left    7/4 20:05
 
 Claude
-5h 82% left   resets 14:20
-1w 41% left   resets Jul 08
+5h 82% left   7/4 14:20
+1w 41% left   7/8 0:00
 
 Codex A
-5h 55% left   resets 18:12
-1w 77% left   resets Jul 09
+5h 55% left   7/4 18:12
+1w 77% left   7/9 0:00
 
 Codex B
-5h 09% left   resets 20:05
-1w 31% left   resets Jul 10
+5h 09% left   7/4 20:05
+1w 31% left   7/10 0:00
 
 Last refresh 2m ago
 Refresh
