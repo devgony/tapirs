@@ -191,22 +191,14 @@ The default `claude` and `codex` providers make direct authenticated requests. T
 
 ## Build and Test
 
-Run the test suite:
+Common development commands:
 
 ```sh
-swift test
-```
-
-Run the app directly during development:
-
-```sh
-swift run Tapirs
-```
-
-Build an ad-hoc signed menu bar app bundle:
-
-```sh
-./scripts/build-app.sh
+make test       # Run the test suite
+make run        # Run Tapirs from source
+make build      # Build the signed app bundle
+make install    # Build and install to /Applications
+make reinstall  # Install, stop the old app, and launch the new app
 ```
 
 The bundle is written to:
