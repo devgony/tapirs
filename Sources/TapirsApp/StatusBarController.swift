@@ -69,11 +69,18 @@ final class StatusBarController: NSObject {
         timer?.invalidate()
 
         let interval = max(60, store.config.refreshIntervalSeconds)
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.store.reloadConfigAndRefresh()
-            }
-        }
+        timer = Timer.scheduledTimer(
+            timeInterval: interval,
+            target: self,
+            selector: #selector(refreshTimerFired(_:)),
+            userInfo: nil,
+            repeats: true
+        )
+    }
+
+    @objc
+    private func refreshTimerFired(_ timer: Timer) {
+        store.reloadConfigAndRefresh()
     }
 
     private func updateStatusItem(snapshot: QuotaSnapshot, config: TapirsConfig) {
