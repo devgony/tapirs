@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test
+      - name: Build universal DMG
+        env:
+          TAPIRS_ARCHS: arm64 x86_64
+          TAPIRS_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          release_version="${GITHUB_REF_NAME#v}"
+          TAPIRS_VERSION="$release_version" ./scripts/create-dmg.sh
+          shasum -a 256 ".build/Tapirs-$release_version.dmg" > ".build/Tapirs-$release_version.dmg.sha256"
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            ".build/Tapirs-$release_version.dmg" \
+            ".build/Tapirs-$release_version.dmg.sha256" \
+            --title "Tapirs $GITHUB_REF_NAME" \
+            --generate-notes \
+            --notes "This build uses ad-hoc code signing and is not notarized yet. macOS may require approval in System Settings > Privacy & Security on first launch."

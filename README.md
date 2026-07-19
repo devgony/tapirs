@@ -8,6 +8,16 @@ It is designed for one focused job: show the most constrained quota across the C
 
 Status: direct-auth MVP implementation.
 
+## Install
+
+Tapirs requires macOS 13 or later and supports both Apple Silicon and Intel Macs.
+
+1. Download the latest `Tapirs-<version>.dmg` from [GitHub Releases](https://github.com/devgony/tapirs/releases/latest).
+2. Open the DMG and drag `Tapirs.app` to `Applications`.
+3. Launch Tapirs and add Claude or Codex accounts from Settings.
+
+Current GitHub Release builds use ad-hoc code signing and are not notarized yet. If macOS blocks the first launch, approve Tapirs in `System Settings` -> `Privacy & Security`, then open it again. Developer ID signing and notarization are planned for a later release.
+
 ## Why Tapirs
 
 Claude Code and Codex quota windows are easy to miss when you use more than one account. Tapirs keeps the most important signal in the menu bar without turning quota tracking into a dashboard.
@@ -197,6 +207,7 @@ Common development commands:
 make test       # Run the test suite
 make run        # Run Tapirs from source
 make build      # Build the signed app bundle
+make dmg        # Build a distributable DMG
 make install    # Build and install to /Applications
 make reinstall  # Install, stop the old app, and launch the new app
 ```
@@ -205,7 +216,10 @@ The bundle is written to:
 
 ```text
 .build/Tapirs.app
+.build/Tapirs-0.1.0.dmg
 ```
+
+Pushing a version tag such as `v0.1.0` runs the release workflow, builds a universal DMG, and uploads it with a SHA-256 checksum to GitHub Releases.
 
 ## Configuration
 

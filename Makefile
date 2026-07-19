@@ -4,13 +4,14 @@ APP_NAME := Tapirs
 INSTALL_DIR ?= /Applications
 APP_PATH := $(INSTALL_DIR)/$(APP_NAME).app
 
-.PHONY: help test run build install reinstall
+.PHONY: help test run build dmg install reinstall
 
 help:
 	@printf '%s\n' \
 		'make test       Run the test suite' \
 		'make run        Run Tapirs from source' \
 		'make build      Build the signed app bundle' \
+		'make dmg        Build a distributable DMG' \
 		'make install    Build and install Tapirs' \
 		'make reinstall  Install, stop the old app, and launch the new app'
 
@@ -22,6 +23,9 @@ run:
 
 build:
 	./scripts/build-app.sh
+
+dmg:
+	./scripts/create-dmg.sh
 
 install:
 	./scripts/install-app.sh "$(INSTALL_DIR)"

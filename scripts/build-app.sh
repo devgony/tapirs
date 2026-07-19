@@ -4,9 +4,20 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-swift build -c release --product Tapirs
+VERSION="${TAPIRS_VERSION:-0.1.0}"
+BUILD_NUMBER="${TAPIRS_BUILD_NUMBER:-1}"
+CODESIGN_IDENTITY="${TAPIRS_CODESIGN_IDENTITY:--}"
+BUILD_ARGS=(-c release --product Tapirs)
 
-BIN_DIR="$(swift build -c release --show-bin-path)"
+if [[ -n "${TAPIRS_ARCHS:-}" ]]; then
+  for arch in $TAPIRS_ARCHS; do
+    BUILD_ARGS+=(--arch "$arch")
+  done
+fi
+
+swift build "${BUILD_ARGS[@]}"
+
+BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path)"
 APP_DIR="$ROOT_DIR/.build/Tapirs.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -37,7 +48,7 @@ if [[ -f "$ICON_SRC" ]]; then
   rm -rf "$ICONSET_DIR"
 fi
 
-cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
+cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -59,9 +70,9 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>$VERSION</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>$BUILD_NUMBER</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>
@@ -74,6 +85,6 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-/usr/bin/codesign --force --deep --sign - "$APP_DIR"
+/usr/bin/codesign --force --deep --sign "$CODESIGN_IDENTITY" "$APP_DIR"
 
 echo "$APP_DIR"
