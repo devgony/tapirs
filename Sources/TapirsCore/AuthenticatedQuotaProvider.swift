@@ -92,6 +92,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
         for url in urls {
             var request = URLRequest(url: url)
             request.httpMethod = "GET"
+            request.cachePolicy = .reloadIgnoringLocalCacheData
             request.timeoutInterval = 20
             request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
             request.setValue("Tapirs/0.1", forHTTPHeaderField: "User-Agent")
@@ -146,7 +147,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
     private func endpointErrorMessage(response: HTTPURLResponse) -> String {
         var message = "Usage endpoint returned HTTP \(response.statusCode)"
 
-        if response.statusCode == 429,
+        if (response.statusCode == 422 || response.statusCode == 429),
            let retryAfter = retryAfterValue(from: response) {
             message += "; retry after \(retryAfter)"
         }

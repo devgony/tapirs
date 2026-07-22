@@ -9,39 +9,50 @@ final class QuotaStore: ObservableObject {
     @Published private(set) var isRefreshing = false
     @Published private(set) var authenticatingAccountID: String?
     @Published private(set) var authMessage: String?
+    @Published private(set) var claudeLiveAccountID: String?
 
     private let configManager: ConfigManager
     private let notifier: UserNotificationQuotaNotifier
     private let persistence: NotificationLevelPersistence
+    private let claudeLiveUsageStore: ClaudeLiveUsageStore?
+    private let claudeStatusLineManager: ClaudeStatusLineSettingsManager?
     private var tracker: QuotaNotificationTracker
+    private var refreshingProviders: Set<QuotaProviderKind> = []
+    private var lastRefreshStartedAt: [QuotaProviderKind: Date] = [:]
+    private var nextAllowedRefreshAt: [QuotaProviderKind: Date] = [:]
+    private var claudeLiveUsageObserver: NSObjectProtocol?
 
     init(
         configManager: ConfigManager,
         initialConfig: TapirsConfig,
         notifier: UserNotificationQuotaNotifier = UserNotificationQuotaNotifier(),
-        persistence: NotificationLevelPersistence = NotificationLevelPersistence()
+        persistence: NotificationLevelPersistence = NotificationLevelPersistence(),
+        claudeLiveUsageStore: ClaudeLiveUsageStore? = try? ClaudeLiveUsageStore(),
+        claudeStatusLineManager: ClaudeStatusLineSettingsManager? = try? ClaudeStatusLineSettingsManager()
     ) {
         self.configManager = configManager
         self.config = initialConfig
         self.snapshot = .empty()
         self.notifier = notifier
         self.persistence = persistence
+        self.claudeLiveUsageStore = claudeLiveUsageStore
+        self.claudeStatusLineManager = claudeStatusLineManager
+        self.claudeLiveAccountID = claudeStatusLineManager?.installedAccountID()
         self.tracker = QuotaNotificationTracker(
             thresholds: initialConfig.thresholds,
             levels: persistence.load()
         )
+        observeClaudeLiveUsage()
+        loadRecentClaudeLiveUsage()
     }
 
-    func reloadConfigAndRefresh() {
-        do {
-            config = try configManager.loadOrCreate()
-            tracker.updateThresholds(config.thresholds)
-            LaunchAtLoginController.apply(enabled: config.launchAtLogin)
-        } catch {
-            NSLog("Tapirs could not reload config: \(error.localizedDescription)")
-        }
-
-        refresh()
+    func reloadConfigAndRefresh(
+        providers: Set<QuotaProviderKind>? = nil,
+        minimumInterval: TimeInterval = 0,
+        force: Bool = false
+    ) {
+        reloadConfig()
+        refresh(providers: providers, minimumInterval: minimumInterval, force: force)
     }
 
     func addAccount(provider: QuotaProviderKind) {
@@ -51,10 +62,14 @@ final class QuotaStore: ObservableObject {
 
         config.accounts.append(makeManagedAccount(provider: provider))
         saveConfig()
-        refresh()
+        refresh(providers: [provider], force: true)
     }
 
     func removeAccount(id: String) {
+        if claudeLiveAccountID == id {
+            setClaudeLiveUpdates(accountID: id, enabled: false)
+        }
+
         config.accounts.removeAll { $0.id == id }
 
         if let trayWindowID = config.trayWindowID, trayWindowID.hasPrefix("\(id):") {
@@ -90,44 +105,134 @@ final class QuotaStore: ObservableObject {
         saveConfig()
 
         if enabled {
-            refresh()
+            refresh(providers: [config.accounts[index].provider], force: true)
         } else {
             applyConfigToSnapshot()
         }
     }
 
-    func refresh() {
-        guard isRefreshing == false else {
+    func refresh(
+        providers: Set<QuotaProviderKind>? = nil,
+        minimumInterval: TimeInterval = 0,
+        force: Bool = false,
+        now: Date = Date()
+    ) {
+        let enabledProviders = Set(config.accounts.filter(\.enabled).map(\.provider))
+        var requestedProviders = providers.map { $0.intersection(enabledProviders) } ?? enabledProviders
+        requestedProviders.subtract(refreshingProviders)
+
+        if force == false {
+            requestedProviders = requestedProviders.filter { provider in
+                if let nextAllowed = nextAllowedRefreshAt[provider], now < nextAllowed {
+                    return false
+                }
+
+                guard minimumInterval > 0,
+                      let lastStartedAt = lastRefreshStartedAt[provider] else {
+                    return true
+                }
+
+                return now.timeIntervalSince(lastStartedAt) >= minimumInterval
+            }
+        }
+
+        guard requestedProviders.isEmpty == false else {
             return
         }
 
+        for provider in requestedProviders {
+            lastRefreshStartedAt[provider] = now
+        }
+        refreshingProviders.formUnion(requestedProviders)
         isRefreshing = true
         let activeConfig = config
 
-        Task {
+        Task { [weak self] in
             let service = QuotaRefreshService(config: activeConfig)
-            let newSnapshot = await service.refresh()
+            let newSnapshot = await service.refresh(providers: requestedProviders, now: now)
 
-            await MainActor.run {
-                self.snapshot = newSnapshot
-                self.isRefreshing = false
-
-                var updatedTracker = self.tracker
-                let events = updatedTracker.events(for: newSnapshot)
-                self.tracker = updatedTracker
-                self.persistence.save(updatedTracker.levels)
-                self.notifier.send(events)
+            guard let self else {
+                return
             }
+
+            self.snapshot = self.snapshot.merging(
+                newSnapshot,
+                replacingProviders: requestedProviders,
+                accountOrder: self.config.accounts.map(\.id)
+            )
+            self.applyConfigToSnapshot()
+            self.updateClaudeCooldown(from: newSnapshot, now: Date())
+            self.refreshingProviders.subtract(requestedProviders)
+            self.isRefreshing = self.refreshingProviders.isEmpty == false
+            self.deliverNotifications(for: self.snapshot)
         }
     }
 
-    func shouldRefreshWhenPopoverOpens(now: Date = Date()) -> Bool {
-        guard let refreshedAt = snapshot.refreshedAt else {
-            return true
+    func refreshAtLaunch() {
+        refresh(force: true)
+    }
+
+    func manualRefresh() {
+        reloadConfig()
+        refresh(providers: [.codex, .localSnapshot, .mock], force: true)
+        refresh(
+            providers: [.claude],
+            minimumInterval: claudeAPIMinimumInterval
+        )
+    }
+
+    func refreshWhenPopoverOpens() {
+        refresh(providers: [.codex], force: true)
+        refresh(
+            providers: [.claude],
+            minimumInterval: claudeAPIMinimumInterval
+        )
+    }
+
+    func refreshAfterCodexActivity() {
+        refresh(providers: [.codex], minimumInterval: 10)
+    }
+
+    func scheduledCodexRefresh() {
+        refresh(providers: [.codex], minimumInterval: 30)
+    }
+
+    func scheduledFallbackRefresh() {
+        reloadConfigAndRefresh(
+            providers: [.claude, .localSnapshot, .mock],
+            minimumInterval: claudeAPIMinimumInterval
+        )
+    }
+
+    func hasEnabledAccount(provider: QuotaProviderKind) -> Bool {
+        config.accounts.contains { $0.provider == provider && $0.enabled }
+    }
+
+    func setClaudeLiveUpdates(accountID: String, enabled: Bool) {
+        guard let manager = claudeStatusLineManager else {
+            authMessage = "Claude live updates are unavailable"
+            return
         }
 
-        let refreshAge = max(config.staleAfterSeconds, config.refreshIntervalSeconds)
-        return now.timeIntervalSince(refreshedAt) > refreshAge
+        do {
+            if enabled {
+                guard let account = config.accounts.first(where: {
+                    $0.id == accountID && $0.provider == .claude
+                }), let executableURL = Bundle.main.executableURL else {
+                    return
+                }
+
+                try manager.install(accountID: accountID, executableURL: executableURL)
+                claudeLiveAccountID = accountID
+                authMessage = "\(account.displayTitle) live updates enabled"
+            } else if claudeLiveAccountID == accountID {
+                try manager.uninstall()
+                claudeLiveAccountID = nil
+                authMessage = "Claude live updates disabled"
+            }
+        } catch {
+            authMessage = "Claude live updates: \(error.localizedDescription)"
+        }
     }
 
     func selectTrayWindow(id: String?) {
@@ -169,7 +274,10 @@ final class QuotaStore: ObservableObject {
 
                     self.authenticatingAccountID = nil
                     self.authMessage = "\(displayTitle) connected"
-                    self.reloadConfigAndRefresh()
+                    self.reloadConfigAndRefresh(
+                        providers: [account.provider],
+                        force: true
+                    )
                 }
             } catch {
                 await MainActor.run {
@@ -190,6 +298,106 @@ final class QuotaStore: ObservableObject {
         saveConfig()
         applyConfigToSnapshot()
         return config.accounts[index].displayTitle
+    }
+
+    private func reloadConfig() {
+        do {
+            config = try configManager.loadOrCreate()
+            tracker.updateThresholds(config.thresholds)
+            LaunchAtLoginController.apply(enabled: config.launchAtLogin)
+        } catch {
+            NSLog("Tapirs could not reload config: \(error.localizedDescription)")
+        }
+    }
+
+    private func observeClaudeLiveUsage() {
+        guard claudeLiveUsageStore != nil else {
+            return
+        }
+
+        claudeLiveUsageObserver = DistributedNotificationCenter.default().addObserver(
+            forName: ClaudeLiveUsageStore.notificationName,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let accountID = notification.object as? String else {
+                return
+            }
+
+            Task { @MainActor [weak self] in
+                self?.applyClaudeLiveUsage(accountID: accountID)
+            }
+        }
+    }
+
+    private func loadRecentClaudeLiveUsage(now: Date = Date()) {
+        for account in config.accounts where account.enabled && account.provider == .claude {
+            applyClaudeLiveUsage(accountID: account.id, now: now, maximumAge: 900)
+        }
+    }
+
+    private func applyClaudeLiveUsage(
+        accountID: String,
+        now: Date = Date(),
+        maximumAge: TimeInterval? = nil
+    ) {
+        guard let store = claudeLiveUsageStore,
+              let account = config.accounts.first(where: {
+                  $0.id == accountID && $0.provider == .claude && $0.enabled
+              }),
+              let quota = try? store.quota(for: account, now: now, maximumAge: maximumAge),
+              isNewerLiveQuota(quota) else {
+            return
+        }
+
+        snapshot = snapshot.mergingKnownWindows(from: quota)
+        applyConfigToSnapshot()
+        deliverNotifications(for: snapshot)
+    }
+
+    private func isNewerLiveQuota(_ quota: AccountQuota) -> Bool {
+        let incomingObservation = quota.windows.compactMap(\.observedAt).max()
+        let existingObservation = snapshot.accounts
+            .first { $0.id == quota.id }?
+            .windows
+            .filter { incomingWindowKinds(quota).contains($0.kind) }
+            .compactMap(\.observedAt)
+            .max()
+
+        guard let incomingObservation, let existingObservation else {
+            return true
+        }
+        return incomingObservation >= existingObservation
+    }
+
+    private func incomingWindowKinds(_ quota: AccountQuota) -> Set<QuotaWindowKind> {
+        Set(quota.windows.map(\.kind))
+    }
+
+    private func updateClaudeCooldown(from refreshedSnapshot: QuotaSnapshot, now: Date) {
+        let receivedHTTP422 = refreshedSnapshot.accounts.contains { account in
+            account.provider == .claude && account.errorMessage?.contains("HTTP 422") == true
+        }
+
+        if receivedHTTP422 {
+            nextAllowedRefreshAt[.claude] = now.addingTimeInterval(
+                max(900, config.refreshIntervalSeconds)
+            )
+        } else if refreshedSnapshot.accounts.contains(where: { $0.provider == .claude }) {
+            nextAllowedRefreshAt[.claude] = nil
+        }
+    }
+
+    private var claudeAPIMinimumInterval: TimeInterval {
+        max(600, config.refreshIntervalSeconds)
+    }
+
+    private func deliverNotifications(for snapshot: QuotaSnapshot) {
+        var updatedTracker = tracker
+        let events = updatedTracker.events(for: snapshot)
+        tracker = updatedTracker
+        persistence.save(updatedTracker.levels)
+        notifier.send(events)
     }
 
     private func makeManagedAccount(provider: QuotaProviderKind) -> AccountConfig {

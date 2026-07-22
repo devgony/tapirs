@@ -7,6 +7,10 @@ enum TapirsMain {
 
     @MainActor
     static func main() {
+        if ClaudeStatusLineCommand.runIfRequested() {
+            return
+        }
+
         let application = NSApplication.shared
         let delegate = AppDelegate()
         appDelegate = delegate

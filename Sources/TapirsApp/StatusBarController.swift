@@ -8,7 +8,9 @@ final class StatusBarController: NSObject {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private let store: QuotaStore
-    private var timer: Timer?
+    private let codexActivityMonitor = CodexActivityMonitor()
+    private var codexTimer: Timer?
+    private var fallbackTimer: Timer?
     private var settingsWindowController: SettingsWindowController?
     private var cancellables: Set<AnyCancellable> = []
 
@@ -21,8 +23,9 @@ final class StatusBarController: NSObject {
         configureStatusItem()
         configurePopover()
         bindStore()
-        scheduleRefreshTimer()
-        store.refresh()
+        scheduleRefreshTimers()
+        startCodexActivityMonitor()
+        store.refreshAtLaunch()
     }
 
     private func configureStatusItem() {
@@ -43,7 +46,7 @@ final class StatusBarController: NSObject {
         popover.contentViewController = NSHostingController(
             rootView: QuotaPopoverView(
                 store: store,
-                onRefresh: { [weak store] in store?.reloadConfigAndRefresh() },
+                onRefresh: { [weak store] in store?.manualRefresh() },
                 onSettings: { [weak self] in self?.showSettings() },
                 onQuit: { NSApp.terminate(nil) }
             )
@@ -60,27 +63,48 @@ final class StatusBarController: NSObject {
 
         store.$config
             .sink { [weak self] _ in
-                self?.scheduleRefreshTimer()
+                self?.scheduleRefreshTimers()
             }
             .store(in: &cancellables)
     }
 
-    private func scheduleRefreshTimer() {
-        timer?.invalidate()
+    private func scheduleRefreshTimers() {
+        codexTimer?.invalidate()
+        fallbackTimer?.invalidate()
 
-        let interval = max(60, store.config.refreshIntervalSeconds)
-        timer = Timer.scheduledTimer(
-            timeInterval: interval,
+        codexTimer = Timer.scheduledTimer(
+            timeInterval: 30,
             target: self,
-            selector: #selector(refreshTimerFired(_:)),
+            selector: #selector(codexRefreshTimerFired(_:)),
+            userInfo: nil,
+            repeats: true
+        )
+
+        fallbackTimer = Timer.scheduledTimer(
+            timeInterval: max(600, store.config.refreshIntervalSeconds),
+            target: self,
+            selector: #selector(fallbackRefreshTimerFired(_:)),
             userInfo: nil,
             repeats: true
         )
     }
 
     @objc
-    private func refreshTimerFired(_ timer: Timer) {
-        store.reloadConfigAndRefresh()
+    private func codexRefreshTimerFired(_ timer: Timer) {
+        store.scheduledCodexRefresh()
+    }
+
+    @objc
+    private func fallbackRefreshTimerFired(_ timer: Timer) {
+        store.scheduledFallbackRefresh()
+    }
+
+    private func startCodexActivityMonitor() {
+        codexActivityMonitor.start { [weak store] in
+            Task { @MainActor in
+                store?.refreshAfterCodexActivity()
+            }
+        }
     }
 
     private func updateStatusItem(snapshot: QuotaSnapshot, config: TapirsConfig) {
@@ -141,9 +165,7 @@ final class StatusBarController: NSObject {
             return
         }
 
-        if store.shouldRefreshWhenPopoverOpens() {
-            store.reloadConfigAndRefresh()
-        }
+        store.refreshWhenPopoverOpens()
 
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()

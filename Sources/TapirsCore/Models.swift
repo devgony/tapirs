@@ -615,4 +615,72 @@ public struct QuotaSnapshot: Equatable, Sendable {
             }
             .first
     }
+
+    public func merging(
+        _ updatedSnapshot: QuotaSnapshot,
+        replacingProviders providers: Set<QuotaProviderKind>,
+        accountOrder: [String]
+    ) -> QuotaSnapshot {
+        let preservedAccounts = accounts.filter { providers.contains($0.provider) == false }
+        let orderByID = Dictionary(uniqueKeysWithValues: accountOrder.enumerated().map { ($1, $0) })
+        let mergedAccounts = (preservedAccounts + updatedSnapshot.accounts).sorted { lhs, rhs in
+            let leftIndex = orderByID[lhs.id] ?? Int.max
+            let rightIndex = orderByID[rhs.id] ?? Int.max
+
+            if leftIndex != rightIndex {
+                return leftIndex < rightIndex
+            }
+
+            return lhs.id < rhs.id
+        }
+
+        return QuotaSnapshot(
+            accounts: mergedAccounts,
+            refreshedAt: updatedSnapshot.refreshedAt ?? refreshedAt
+        )
+    }
+
+    public func mergingKnownWindows(from updatedAccount: AccountQuota) -> QuotaSnapshot {
+        var mergedAccounts = accounts
+
+        if let accountIndex = mergedAccounts.firstIndex(where: { $0.id == updatedAccount.id }) {
+            var existingAccount = mergedAccounts[accountIndex]
+
+            for updatedWindow in updatedAccount.windows
+                where updatedWindow.remainingPercent != nil || updatedWindow.resetAt != nil {
+                if let windowIndex = existingAccount.windows.firstIndex(where: {
+                    $0.kind == updatedWindow.kind
+                }) {
+                    existingAccount.windows[windowIndex] = updatedWindow
+                } else {
+                    existingAccount.windows.append(updatedWindow)
+                }
+            }
+
+            existingAccount.displayName = updatedAccount.displayName
+            existingAccount.errorMessage = nil
+            mergedAccounts[accountIndex] = existingAccount
+        } else {
+            mergedAccounts.append(updatedAccount)
+        }
+
+        let newestObservation = updatedAccount.windows.compactMap(\.observedAt).max()
+        return QuotaSnapshot(
+            accounts: mergedAccounts,
+            refreshedAt: maxDate(refreshedAt, newestObservation)
+        )
+    }
+
+    private func maxDate(_ lhs: Date?, _ rhs: Date?) -> Date? {
+        switch (lhs, rhs) {
+        case let (.some(left), .some(right)):
+            return max(left, right)
+        case let (.some(left), .none):
+            return left
+        case let (.none, .some(right)):
+            return right
+        case (.none, .none):
+            return nil
+        }
+    }
 }

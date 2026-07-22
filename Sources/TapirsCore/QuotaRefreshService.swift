@@ -18,10 +18,14 @@ public struct QuotaRefreshService: Sendable {
         self.mockProvider = mockProvider
     }
 
-    public func refresh(now: Date = Date()) async -> QuotaSnapshot {
+    public func refresh(
+        providers: Set<QuotaProviderKind>? = nil,
+        now: Date = Date()
+    ) async -> QuotaSnapshot {
         var accounts: [AccountQuota] = []
 
-        for account in config.accounts where account.enabled {
+        for account in config.accounts where account.enabled
+            && (providers?.contains(account.provider) ?? true) {
             let provider: any QuotaProvider
 
             switch account.provider {

@@ -8,7 +8,7 @@ final class SettingsWindowController: NSWindowController {
         let rootView = TapirsSettingsView(store: store)
         let hostingController = NSHostingController(rootView: rootView)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 500),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -80,6 +80,13 @@ private struct TapirsSettingsView: View {
                         ),
                         isAuthenticating: store.authenticatingAccountID == account.id,
                         isBusy: store.authenticatingAccountID != nil,
+                        isLiveUpdatesEnabled: store.claudeLiveAccountID == account.id,
+                        onToggleLiveUpdates: {
+                            store.setClaudeLiveUpdates(
+                                accountID: account.id,
+                                enabled: store.claudeLiveAccountID != account.id
+                            )
+                        },
                         onConnect: {
                             store.connectOAuth(accountID: account.id)
                         },
@@ -106,7 +113,7 @@ private struct TapirsSettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(20)
-        .frame(width: 560, height: 500)
+        .frame(width: 640, height: 500)
     }
 }
 
@@ -116,6 +123,8 @@ private struct AccountSettingsRow: View {
     @Binding var isEnabled: Bool
     var isAuthenticating: Bool
     var isBusy: Bool
+    var isLiveUpdatesEnabled: Bool
+    var onToggleLiveUpdates: () -> Void
     var onConnect: () -> Void
     var onDelete: () -> Void
 
@@ -158,6 +167,23 @@ private struct AccountSettingsRow: View {
                 .accessibilityLabel("Enabled")
                 .disabled(isBusy)
 
+            if account.provider == .claude {
+                Button(action: onToggleLiveUpdates) {
+                    Label(
+                        isLiveUpdatesEnabled ? "Live" : "Enable live",
+                        systemImage: isLiveUpdatesEnabled ? "bolt.fill" : "bolt"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isBusy || isEnabled == false)
+                .help(
+                    isLiveUpdatesEnabled
+                        ? "Disable Claude Code live usage updates"
+                        : "Update usage after each Claude Code response"
+                )
+            }
+
             Button(action: onConnect) {
                 if isAuthenticating {
                     ProgressView()
@@ -193,7 +219,13 @@ private struct AccountSettingsRow: View {
             return "OAuth unavailable"
         }
 
-        return isConnected ? "Stored" : "Not connected"
+        let connectionStatus = isConnected ? "Stored" : "Not connected"
+
+        if isLiveUpdatesEnabled {
+            return "\(connectionStatus) · Live updates"
+        }
+
+        return connectionStatus
     }
 
     private var isConnected: Bool {

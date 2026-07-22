@@ -104,4 +104,99 @@ final class QuotaCalculatorTests: XCTestCase {
         XCTAssertEqual(QuotaLevel.level(for: 1, thresholds: thresholds), .critical)
         XCTAssertEqual(QuotaLevel.level(for: 0, thresholds: thresholds), .exhausted)
     }
+
+    func testProviderRefreshMergePreservesOtherProvidersAndAccountOrder() {
+        let original = QuotaSnapshot(
+            accounts: [
+                account(id: "claude", provider: .claude, remaining: 80),
+                account(id: "codex", provider: .codex, remaining: 60)
+            ],
+            refreshedAt: Date(timeIntervalSince1970: 100)
+        )
+        let codexRefresh = QuotaSnapshot(
+            accounts: [account(id: "codex", provider: .codex, remaining: 45)],
+            refreshedAt: Date(timeIntervalSince1970: 200)
+        )
+
+        let merged = original.merging(
+            codexRefresh,
+            replacingProviders: [.codex],
+            accountOrder: ["claude", "codex"]
+        )
+
+        XCTAssertEqual(merged.accounts.map(\.id), ["claude", "codex"])
+        XCTAssertEqual(merged.accounts[0].windows[0].remainingPercent, 80)
+        XCTAssertEqual(merged.accounts[1].windows[0].remainingPercent, 45)
+        XCTAssertEqual(merged.refreshedAt, Date(timeIntervalSince1970: 200))
+    }
+
+    func testLiveMergeReplacesKnownClaudeWindowsOnly() {
+        let original = QuotaSnapshot(
+            accounts: [
+                AccountQuota(
+                    id: "claude",
+                    displayName: "Claude",
+                    provider: .claude,
+                    windows: [
+                        QuotaWindowSample(
+                            accountID: "claude",
+                            accountDisplayName: "Claude",
+                            provider: .claude,
+                            kind: .fiveHour,
+                            remainingPercent: 80
+                        ),
+                        QuotaWindowSample(
+                            accountID: "claude",
+                            accountDisplayName: "Claude",
+                            provider: .claude,
+                            kind: .fable,
+                            remainingPercent: 55
+                        )
+                    ]
+                )
+            ]
+        )
+        let live = AccountQuota(
+            id: "claude",
+            displayName: "Claude",
+            provider: .claude,
+            windows: [
+                QuotaWindowSample(
+                    accountID: "claude",
+                    accountDisplayName: "Claude",
+                    provider: .claude,
+                    kind: .fiveHour,
+                    remainingPercent: 63,
+                    observedAt: Date(timeIntervalSince1970: 300)
+                )
+            ]
+        )
+
+        let merged = original.mergingKnownWindows(from: live)
+
+        XCTAssertEqual(merged.window(id: "claude:5h")?.remainingPercent, 63)
+        XCTAssertEqual(merged.window(id: "claude:fable")?.remainingPercent, 55)
+        XCTAssertEqual(merged.refreshedAt, Date(timeIntervalSince1970: 300))
+    }
+
+    private func account(
+        id: String,
+        provider: QuotaProviderKind,
+        remaining: Int
+    ) -> AccountQuota {
+        AccountQuota(
+            id: id,
+            displayName: id,
+            provider: provider,
+            windows: [
+                QuotaWindowSample(
+                    accountID: id,
+                    accountDisplayName: id,
+                    provider: provider,
+                    kind: .fiveHour,
+                    remainingPercent: remaining
+                )
+            ]
+        )
+    }
 }
