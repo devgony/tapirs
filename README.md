@@ -118,7 +118,7 @@ Notifications should be sent when a quota window first crosses warning, critical
 
 Tapirs reads Claude account quota with locally available OAuth credentials, then fetches server-side usage data with `URLSession`.
 
-For near-real-time updates with Claude Code 2.1.80 or later, enable `Live` for one Claude account in Tapirs Settings. Tapirs registers a Claude Code status line collector that receives the 5-hour and 7-day rate-limit values after each Claude response. If a status line command already exists, Tapirs preserves its configuration and forwards the same input and output through it. Disabling `Live` restores the previous status line configuration.
+For near-real-time updates with Claude Code 2.1.80 or later, click `Claude Code` for one Claude account in Tapirs Settings. Tapirs registers a Claude Code status line collector that receives the 5-hour and 7-day rate-limit values after each Claude response. If a status line command already exists, Tapirs preserves its configuration and forwards the same input and output through it. Disabling `CC Live` restores the previous status line configuration.
 
 The direct usage endpoint remains a fallback and reconciliation source. Tapirs calls it no more than once every 10 minutes under normal operation. An HTTP 422 response starts an additional cooldown while the last successful values remain visible.
 
@@ -132,6 +132,20 @@ The default lookup order is:
 Use `Settings` -> `Add` -> `Claude`, set an account name, then click `Connect` to create a Tapirs-managed OAuth token file without running the Claude CLI. Claude's web flow shows a code after sign-in; paste that code into Tapirs to finish.
 
 Claude account metadata such as organization UUID is read from `~/.claude.json` when needed.
+
+### OpenCode
+
+Tapirs also supports Claude and Codex sessions run through OpenCode; Claude Code does not need to be installed. Click `OpenCode` in Tapirs Settings to install a small global plugin at:
+
+- `~/.config/opencode/plugins/tapirs-live.js`
+
+The plugin listens only for OpenCode's `session.idle` event and signals the running Tapirs app after a response. It does not read prompts, responses, transcripts, or credentials. Restart OpenCode after enabling the plugin if OpenCode is already running.
+
+OpenCode does not include provider quota values in that event. Tapirs therefore refreshes Codex immediately, subject to a 10-second minimum interval, and refreshes Claude only when at least 10 minutes have passed since the previous Claude request. This keeps OpenCode-driven Claude usage responsive without causing the repeated-request HTTP 422 cooldown.
+
+Disabling `OpenCode Live` removes the plugin only when it still matches the file Tapirs installed. A pre-existing plugin at the same path is never overwritten, and a plugin edited after installation is preserved.
+
+Both live integrations are optional. If Claude Code and OpenCode are absent, disabled, or not running, Claude still refreshes on the 10-minute fallback timer. Codex continues its independent 30-second polling and activity-based refresh because its usage endpoint does not have the same restriction.
 
 ### Codex
 
