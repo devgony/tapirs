@@ -16,6 +16,9 @@ public enum OpenCodePluginSettingsError: Error, LocalizedError, Equatable {
 
 public final class OpenCodePluginSettingsManager {
     public static let managedMarker = "// Managed by Tapirs - OpenCode live quota updates"
+    public static let notificationName = Notification.Name(
+        "dev.hyx.tapirs.opencode-session-idle"
+    )
 
     public let pluginURL: URL
     public let registrationURL: URL

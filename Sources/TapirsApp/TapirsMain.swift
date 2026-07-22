@@ -7,7 +7,8 @@ enum TapirsMain {
 
     @MainActor
     static func main() {
-        if ClaudeStatusLineCommand.runIfRequested() {
+        if ClaudeStatusLineCommand.runIfRequested()
+            || OpenCodeSessionIdleCommand.runIfRequested() {
             return
         }
 

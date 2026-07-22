@@ -9,18 +9,21 @@ final class QuotaStore: ObservableObject {
     @Published private(set) var isRefreshing = false
     @Published private(set) var authenticatingAccountID: String?
     @Published private(set) var authMessage: String?
-    @Published private(set) var claudeLiveAccountID: String?
+    @Published private(set) var claudeCodeLiveAccountID: String?
+    @Published private(set) var openCodeLiveEnabled = false
 
     private let configManager: ConfigManager
     private let notifier: UserNotificationQuotaNotifier
     private let persistence: NotificationLevelPersistence
     private let claudeLiveUsageStore: ClaudeLiveUsageStore?
     private let claudeStatusLineManager: ClaudeStatusLineSettingsManager?
+    private let openCodePluginManager: OpenCodePluginSettingsManager?
     private var tracker: QuotaNotificationTracker
     private var refreshingProviders: Set<QuotaProviderKind> = []
     private var lastRefreshStartedAt: [QuotaProviderKind: Date] = [:]
     private var nextAllowedRefreshAt: [QuotaProviderKind: Date] = [:]
     private var claudeLiveUsageObserver: NSObjectProtocol?
+    private var openCodeActivityObserver: NSObjectProtocol?
 
     init(
         configManager: ConfigManager,
@@ -28,7 +31,8 @@ final class QuotaStore: ObservableObject {
         notifier: UserNotificationQuotaNotifier = UserNotificationQuotaNotifier(),
         persistence: NotificationLevelPersistence = NotificationLevelPersistence(),
         claudeLiveUsageStore: ClaudeLiveUsageStore? = try? ClaudeLiveUsageStore(),
-        claudeStatusLineManager: ClaudeStatusLineSettingsManager? = try? ClaudeStatusLineSettingsManager()
+        claudeStatusLineManager: ClaudeStatusLineSettingsManager? = try? ClaudeStatusLineSettingsManager(),
+        openCodePluginManager: OpenCodePluginSettingsManager? = try? OpenCodePluginSettingsManager()
     ) {
         self.configManager = configManager
         self.config = initialConfig
@@ -37,12 +41,15 @@ final class QuotaStore: ObservableObject {
         self.persistence = persistence
         self.claudeLiveUsageStore = claudeLiveUsageStore
         self.claudeStatusLineManager = claudeStatusLineManager
-        self.claudeLiveAccountID = claudeStatusLineManager?.installedAccountID()
+        self.openCodePluginManager = openCodePluginManager
+        self.claudeCodeLiveAccountID = claudeStatusLineManager?.installedAccountID()
+        self.openCodeLiveEnabled = openCodePluginManager?.isInstalled() ?? false
         self.tracker = QuotaNotificationTracker(
             thresholds: initialConfig.thresholds,
             levels: persistence.load()
         )
         observeClaudeLiveUsage()
+        observeOpenCodeActivity()
         loadRecentClaudeLiveUsage()
     }
 
@@ -66,8 +73,8 @@ final class QuotaStore: ObservableObject {
     }
 
     func removeAccount(id: String) {
-        if claudeLiveAccountID == id {
-            setClaudeLiveUpdates(accountID: id, enabled: false)
+        if claudeCodeLiveAccountID == id {
+            setClaudeCodeLiveUpdates(accountID: id, enabled: false)
         }
 
         config.accounts.removeAll { $0.id == id }
@@ -193,6 +200,14 @@ final class QuotaStore: ObservableObject {
         refresh(providers: [.codex], minimumInterval: 10)
     }
 
+    func refreshAfterOpenCodeActivity() {
+        refresh(providers: [.codex], minimumInterval: 10)
+        refresh(
+            providers: [.claude],
+            minimumInterval: claudeAPIMinimumInterval
+        )
+    }
+
     func scheduledCodexRefresh() {
         refresh(providers: [.codex], minimumInterval: 30)
     }
@@ -208,9 +223,9 @@ final class QuotaStore: ObservableObject {
         config.accounts.contains { $0.provider == provider && $0.enabled }
     }
 
-    func setClaudeLiveUpdates(accountID: String, enabled: Bool) {
+    func setClaudeCodeLiveUpdates(accountID: String, enabled: Bool) {
         guard let manager = claudeStatusLineManager else {
-            authMessage = "Claude live updates are unavailable"
+            authMessage = "Claude Code live updates are unavailable"
             return
         }
 
@@ -223,15 +238,41 @@ final class QuotaStore: ObservableObject {
                 }
 
                 try manager.install(accountID: accountID, executableURL: executableURL)
-                claudeLiveAccountID = accountID
-                authMessage = "\(account.displayTitle) live updates enabled"
-            } else if claudeLiveAccountID == accountID {
+                claudeCodeLiveAccountID = accountID
+                authMessage = "\(account.displayTitle) Claude Code live updates enabled"
+            } else if claudeCodeLiveAccountID == accountID {
                 try manager.uninstall()
-                claudeLiveAccountID = nil
-                authMessage = "Claude live updates disabled"
+                claudeCodeLiveAccountID = nil
+                authMessage = "Claude Code live updates disabled"
             }
         } catch {
-            authMessage = "Claude live updates: \(error.localizedDescription)"
+            authMessage = "Claude Code live updates: \(error.localizedDescription)"
+        }
+    }
+
+    func setOpenCodeLiveUpdates(enabled: Bool) {
+        guard let manager = openCodePluginManager else {
+            authMessage = "OpenCode live updates are unavailable"
+            return
+        }
+
+        do {
+            if enabled {
+                guard let executableURL = Bundle.main.executableURL else {
+                    throw OpenCodePluginSettingsError.missingExecutable
+                }
+
+                try manager.install(executableURL: executableURL)
+                openCodeLiveEnabled = true
+                authMessage = "OpenCode live updates enabled; restart OpenCode if it is running"
+            } else {
+                try manager.uninstall()
+                openCodeLiveEnabled = false
+                authMessage = "OpenCode live updates disabled"
+            }
+        } catch {
+            openCodeLiveEnabled = manager.isInstalled()
+            authMessage = "OpenCode live updates: \(error.localizedDescription)"
         }
     }
 
@@ -326,6 +367,22 @@ final class QuotaStore: ObservableObject {
 
             Task { @MainActor [weak self] in
                 self?.applyClaudeLiveUsage(accountID: accountID)
+            }
+        }
+    }
+
+    private func observeOpenCodeActivity() {
+        guard openCodePluginManager != nil else {
+            return
+        }
+
+        openCodeActivityObserver = DistributedNotificationCenter.default().addObserver(
+            forName: OpenCodePluginSettingsManager.notificationName,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshAfterOpenCodeActivity()
             }
         }
     }

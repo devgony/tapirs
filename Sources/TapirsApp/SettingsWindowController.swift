@@ -44,6 +44,21 @@ private struct TapirsSettingsView: View {
 
                 Spacer()
 
+                Button {
+                    store.setOpenCodeLiveUpdates(enabled: store.openCodeLiveEnabled == false)
+                } label: {
+                    Label(
+                        store.openCodeLiveEnabled ? "OpenCode Live" : "OpenCode",
+                        systemImage: store.openCodeLiveEnabled ? "bolt.fill" : "bolt"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .help(
+                    store.openCodeLiveEnabled
+                        ? "Disable updates after OpenCode responses"
+                        : "Update quotas after OpenCode responses"
+                )
+
                 Menu {
                     Button {
                         store.addAccount(provider: .claude)
@@ -80,11 +95,11 @@ private struct TapirsSettingsView: View {
                         ),
                         isAuthenticating: store.authenticatingAccountID == account.id,
                         isBusy: store.authenticatingAccountID != nil,
-                        isLiveUpdatesEnabled: store.claudeLiveAccountID == account.id,
-                        onToggleLiveUpdates: {
-                            store.setClaudeLiveUpdates(
+                        isClaudeCodeLiveEnabled: store.claudeCodeLiveAccountID == account.id,
+                        onToggleClaudeCodeLive: {
+                            store.setClaudeCodeLiveUpdates(
                                 accountID: account.id,
-                                enabled: store.claudeLiveAccountID != account.id
+                                enabled: store.claudeCodeLiveAccountID != account.id
                             )
                         },
                         onConnect: {
@@ -123,8 +138,8 @@ private struct AccountSettingsRow: View {
     @Binding var isEnabled: Bool
     var isAuthenticating: Bool
     var isBusy: Bool
-    var isLiveUpdatesEnabled: Bool
-    var onToggleLiveUpdates: () -> Void
+    var isClaudeCodeLiveEnabled: Bool
+    var onToggleClaudeCodeLive: () -> Void
     var onConnect: () -> Void
     var onDelete: () -> Void
 
@@ -168,17 +183,17 @@ private struct AccountSettingsRow: View {
                 .disabled(isBusy)
 
             if account.provider == .claude {
-                Button(action: onToggleLiveUpdates) {
+                Button(action: onToggleClaudeCodeLive) {
                     Label(
-                        isLiveUpdatesEnabled ? "Live" : "Enable live",
-                        systemImage: isLiveUpdatesEnabled ? "bolt.fill" : "bolt"
+                        isClaudeCodeLiveEnabled ? "CC Live" : "Claude Code",
+                        systemImage: isClaudeCodeLiveEnabled ? "bolt.fill" : "bolt"
                     )
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(isBusy || isEnabled == false)
                 .help(
-                    isLiveUpdatesEnabled
+                    isClaudeCodeLiveEnabled
                         ? "Disable Claude Code live usage updates"
                         : "Update usage after each Claude Code response"
                 )
@@ -221,8 +236,8 @@ private struct AccountSettingsRow: View {
 
         let connectionStatus = isConnected ? "Stored" : "Not connected"
 
-        if isLiveUpdatesEnabled {
-            return "\(connectionStatus) · Live updates"
+        if isClaudeCodeLiveEnabled {
+            return "\(connectionStatus) · Claude Code live"
         }
 
         return connectionStatus
