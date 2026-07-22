@@ -37,7 +37,7 @@ public enum QuotaWindowKind: String, Codable, CaseIterable, Identifiable, Sendab
     }
 }
 
-public enum QuotaProviderKind: String, Codable, Sendable {
+public enum QuotaProviderKind: String, Codable, Hashable, Sendable {
     case claude
     case codex
     case localSnapshot
