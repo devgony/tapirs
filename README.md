@@ -114,13 +114,28 @@ Notifications should be sent when a quota window first crosses warning, critical
 
 ## Data Sources
 
+### Near-real-time refresh strategy
+
+Tapirs combines event-driven updates with conservative polling so the menu bar follows active coding sessions closely without repeatedly hitting provider usage endpoints.
+
+| Path | Trigger | Refresh behavior |
+| ---- | ------- | ---------------- |
+| Claude Code live | Every completed Claude response | Reads the `rate_limits` values delivered to the status line and updates Tapirs without another usage API request |
+| OpenCode live | OpenCode `session.idle` | Refreshes Codex immediately with a 10-second minimum interval; refreshes Claude when its 5-minute minimum interval has elapsed |
+| Codex activity | Changes under `~/.codex` | Waits for activity to settle for 2 seconds, then refreshes with a 10-second minimum interval without reading transcripts |
+| Periodic fallback | No supported tool or no recent activity | Refreshes Claude every 5 minutes and Codex every 30 seconds |
+
+Refreshes are isolated by provider, so a Claude cooldown does not delay Codex and a Codex refresh does not replace newer Claude values. Live Claude samples merge only the windows they contain, and the last successful quota remains visible when a request fails.
+
+The Claude usage endpoint has extra protection because repeated requests can produce HTTP 422 or 429 responses. Tapirs normally limits those requests to one every 5 minutes. Consecutive throttle responses increase the cooldown to 15, 30, and then 60 minutes; a successful response resets the interval to 5 minutes. Existing configs that still contain the old 10-minute default are migrated to 5 minutes when loaded.
+
 ### Claude Code
 
 Tapirs reads Claude account quota with locally available OAuth credentials, then fetches server-side usage data with `URLSession`.
 
 For near-real-time updates with Claude Code 2.1.80 or later, click `Claude Code` for one Claude account in Tapirs Settings. Tapirs registers a Claude Code status line collector that receives the 5-hour and 7-day rate-limit values after each Claude response. If a status line command already exists, Tapirs preserves its configuration and forwards the same input and output through it. Disabling `CC Live` restores the previous status line configuration.
 
-The direct usage endpoint remains a fallback and reconciliation source. Tapirs calls it no more than once every 10 minutes under normal operation. An HTTP 422 response starts an additional cooldown while the last successful values remain visible.
+The direct usage endpoint remains a fallback and reconciliation source. While Tapirs is running, it calls the endpoint no more than once every 5 minutes under normal operation. An HTTP 422 or 429 response starts the adaptive cooldown described above while the last successful values remain visible.
 
 The default lookup order is:
 
@@ -141,11 +156,11 @@ Tapirs also supports Claude and Codex sessions run through OpenCode; Claude Code
 
 The plugin listens only for OpenCode's `session.idle` event and signals the running Tapirs app after a response. It does not read prompts, responses, transcripts, or credentials. Restart OpenCode after enabling the plugin if OpenCode is already running.
 
-OpenCode does not include provider quota values in that event. Tapirs therefore refreshes Codex immediately, subject to a 10-second minimum interval, and refreshes Claude only when at least 10 minutes have passed since the previous Claude request. This keeps OpenCode-driven Claude usage responsive without causing the repeated-request HTTP 422 cooldown.
+OpenCode does not include provider quota values in that event. Tapirs therefore refreshes Codex immediately, subject to a 10-second minimum interval, and refreshes Claude only when at least 5 minutes have passed since the previous Claude request. This keeps OpenCode-driven Claude usage responsive while retaining throttle protection.
 
 Disabling `OpenCode Live` removes the plugin only when it still matches the file Tapirs installed. A pre-existing plugin at the same path is never overwritten, and a plugin edited after installation is preserved.
 
-Both live integrations are optional. If Claude Code and OpenCode are absent, disabled, or not running, Claude still refreshes on the 10-minute fallback timer. Codex continues its independent 30-second polling and activity-based refresh because its usage endpoint does not have the same restriction.
+Both live integrations are optional. If Claude Code and OpenCode are absent, disabled, or not running, Claude still refreshes on the 5-minute fallback timer. Codex continues its independent 30-second polling and activity-based refresh because its usage endpoint does not have the same restriction.
 
 ### Codex
 
