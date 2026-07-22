@@ -157,7 +157,7 @@
   ],
   "criticalThreshold" : 10,
   "launchAtLogin" : false,
-  "refreshIntervalSeconds" : 600,
+  "refreshIntervalSeconds" : 300,
   "staleAfterSeconds" : 300,
   "warningThreshold" : 30
 }

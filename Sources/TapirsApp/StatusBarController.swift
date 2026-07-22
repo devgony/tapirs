@@ -81,7 +81,10 @@ final class StatusBarController: NSObject {
         )
 
         fallbackTimer = Timer.scheduledTimer(
-            timeInterval: max(600, store.config.refreshIntervalSeconds),
+            timeInterval: max(
+                TapirsConfig.defaultRefreshIntervalSeconds,
+                store.config.refreshIntervalSeconds
+            ),
             target: self,
             selector: #selector(fallbackRefreshTimerFired(_:)),
             userInfo: nil,

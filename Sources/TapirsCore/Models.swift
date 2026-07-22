@@ -302,6 +302,9 @@ public struct AccountConfig: Codable, Identifiable, Equatable, Sendable {
 }
 
 public struct TapirsConfig: Codable, Equatable, Sendable {
+    public static let defaultRefreshIntervalSeconds: TimeInterval = 300
+    static let legacyDefaultRefreshIntervalSeconds: TimeInterval = 600
+
     public var warningThreshold: Int
     public var criticalThreshold: Int
     public var refreshIntervalSeconds: TimeInterval
@@ -313,7 +316,7 @@ public struct TapirsConfig: Codable, Equatable, Sendable {
     public init(
         warningThreshold: Int = 30,
         criticalThreshold: Int = 10,
-        refreshIntervalSeconds: TimeInterval = 600,
+        refreshIntervalSeconds: TimeInterval = TapirsConfig.defaultRefreshIntervalSeconds,
         staleAfterSeconds: TimeInterval = 300,
         launchAtLogin: Bool = false,
         trayWindowID: String? = nil,

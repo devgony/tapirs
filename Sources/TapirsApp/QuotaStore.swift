@@ -22,6 +22,7 @@ final class QuotaStore: ObservableObject {
     private var refreshingProviders: Set<QuotaProviderKind> = []
     private var lastRefreshStartedAt: [QuotaProviderKind: Date] = [:]
     private var nextAllowedRefreshAt: [QuotaProviderKind: Date] = [:]
+    private var claudeThrottleFailureCount = 0
     private var claudeLiveUsageObserver: NSObjectProtocol?
     private var openCodeActivityObserver: NSObjectProtocol?
 
@@ -432,21 +433,31 @@ final class QuotaStore: ObservableObject {
     }
 
     private func updateClaudeCooldown(from refreshedSnapshot: QuotaSnapshot, now: Date) {
-        let receivedHTTP422 = refreshedSnapshot.accounts.contains { account in
-            account.provider == .claude && account.errorMessage?.contains("HTTP 422") == true
+        let receivedThrottleResponse = refreshedSnapshot.accounts.contains { account in
+            guard account.provider == .claude, let errorMessage = account.errorMessage else {
+                return false
+            }
+            return errorMessage.contains("HTTP 422") || errorMessage.contains("HTTP 429")
         }
 
-        if receivedHTTP422 {
+        if receivedThrottleResponse {
+            claudeThrottleFailureCount = min(claudeThrottleFailureCount + 1, 3)
+            let multiplier = TimeInterval(1 << (claudeThrottleFailureCount - 1))
+            let cooldown = min(
+                3_600,
+                max(900, config.refreshIntervalSeconds) * multiplier
+            )
             nextAllowedRefreshAt[.claude] = now.addingTimeInterval(
-                max(900, config.refreshIntervalSeconds)
+                cooldown
             )
         } else if refreshedSnapshot.accounts.contains(where: { $0.provider == .claude }) {
+            claudeThrottleFailureCount = 0
             nextAllowedRefreshAt[.claude] = nil
         }
     }
 
     private var claudeAPIMinimumInterval: TimeInterval {
-        max(600, config.refreshIntervalSeconds)
+        max(TapirsConfig.defaultRefreshIntervalSeconds, config.refreshIntervalSeconds)
     }
 
     private func deliverNotifications(for snapshot: QuotaSnapshot) {

@@ -36,7 +36,14 @@ public final class ConfigManager {
     public func loadOrCreate() throws -> TapirsConfig {
         if fileManager.fileExists(atPath: configURL.path) {
             let data = try Data(contentsOf: configURL)
-            return try ConfigManager.decoder.decode(TapirsConfig.self, from: data)
+            var config = try ConfigManager.decoder.decode(TapirsConfig.self, from: data)
+
+            if config.refreshIntervalSeconds == TapirsConfig.legacyDefaultRefreshIntervalSeconds {
+                config.refreshIntervalSeconds = TapirsConfig.defaultRefreshIntervalSeconds
+                try save(config)
+            }
+
+            return config
         }
 
         let config = TapirsConfig()
