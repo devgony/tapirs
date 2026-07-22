@@ -118,6 +118,10 @@ Notifications should be sent when a quota window first crosses warning, critical
 
 Tapirs reads Claude account quota with locally available OAuth credentials, then fetches server-side usage data with `URLSession`.
 
+For near-real-time updates with Claude Code 2.1.80 or later, enable `Live` for one Claude account in Tapirs Settings. Tapirs registers a Claude Code status line collector that receives the 5-hour and 7-day rate-limit values after each Claude response. If a status line command already exists, Tapirs preserves its configuration and forwards the same input and output through it. Disabling `Live` restores the previous status line configuration.
+
+The direct usage endpoint remains a fallback and reconciliation source. Tapirs calls it no more than once every 10 minutes under normal operation. An HTTP 422 response starts an additional cooldown while the last successful values remain visible.
+
 The default lookup order is:
 
 - `CLAUDE_CODE_OAUTH_TOKEN`
@@ -132,6 +136,8 @@ Claude account metadata such as organization UUID is read from `~/.claude.json` 
 ### Codex
 
 Tapirs tracks Codex accounts by reading per-account auth JSON files directly and calling ChatGPT/Codex usage endpoints.
+
+Codex usage is refreshed independently from Claude. Tapirs polls every 30 seconds and watches `~/.codex` for filesystem activity without reading transcript contents. After Codex activity settles for 2 seconds, Tapirs requests a fresh usage snapshot, with a 10-second minimum interval between activity-triggered requests.
 
 Tapirs-managed Codex accounts use auth files like:
 
