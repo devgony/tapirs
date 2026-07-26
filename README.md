@@ -245,6 +245,7 @@ make build      # Build the signed app bundle
 make dmg        # Build a distributable DMG
 make install    # Build and install to /Applications
 make reinstall  # Install, stop the old app, and launch the new app
+make release    # Select a major, minor, or patch release and publish its tag
 ```
 
 The bundle is written to:
@@ -254,7 +255,7 @@ The bundle is written to:
 .build/Tapirs-0.1.0.dmg
 ```
 
-Pushing a version tag such as `v0.1.0` runs the release workflow, builds a universal DMG, and uploads it with a SHA-256 checksum to GitHub Releases.
+Running `make release` prompts for a major, minor, or patch version bump, runs the test suite, and pushes the resulting version tag. Pushing a version tag such as `v0.1.0` runs the release workflow, builds a universal DMG, and uploads it with a SHA-256 checksum to GitHub Releases.
 
 ## Configuration
 
