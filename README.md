@@ -290,6 +290,14 @@ Tapirs uses PKCE, exchanges the authorization code itself, and writes the result
 
 Claude OAuth token requests use Anthropic's JSON token endpoint format. Codex OAuth uses a loopback callback on `http://localhost:1455/auth/callback`, matching the Codex CLI redirect URI, and token requests use the standard form-encoded format.
 
+### Token Refresh
+
+Tapirs refreshes an access token about a minute before it expires. Both providers issue a new refresh token with every successful refresh and reject the previous one, so Tapirs coalesces refreshes per account: when several triggers fire at once they share a single token request instead of each spending the same refresh token.
+
+A refresh token that the provider reports as expired, revoked, or unknown cannot be recovered, so that account shows `Sign-in expired; reconnect in Settings` until you click `Reconnect`. Other refresh failures, such as throttling, keep the last successful quota and retry on the next cycle.
+
+If a refresh succeeds but its token file cannot be written, the rotated token is already spent and the next refresh would fail, so Tapirs keeps serving quota from the token it just received and shows `Credentials could not be saved; reconnect in Settings`.
+
 ## Direct Auth Config
 
 Each account can override its direct connection and OAuth settings:
@@ -329,7 +337,7 @@ Each account can override its direct connection and OAuth settings:
 }
 ```
 
-Tapirs never prints tokens, refresh tokens, cookies, or API keys. Endpoint failures are shown as safe status text such as `No OAuth token found` or `Usage endpoint returned HTTP 403`.
+Tapirs never prints tokens, refresh tokens, cookies, or API keys. Endpoint failures are shown as safe status text such as `No OAuth token found`, `Usage endpoint returned HTTP 403`, or `Sign-in expired; reconnect in Settings`.
 
 ## Snapshot Format
 

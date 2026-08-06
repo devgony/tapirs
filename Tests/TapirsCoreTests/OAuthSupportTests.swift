@@ -233,6 +233,60 @@ final class OAuthSupportTests: XCTestCase {
         XCTAssertEqual(object["refresh_token"], "refresh-value")
         XCTAssertEqual(object["client_id"], "9d1c250a-e61b-44d9-88ed-5944d1962f5e")
         XCTAssertNil(object["scope"])
+        XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "Tapirs/0.1")
+    }
+
+    func testSaveTokenPersistsRotatedRefreshToken() throws {
+        let authURL = try makeTemporaryAuthURL()
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude",
+            direct: DirectQuotaConfig(authPath: authURL.path)
+        )
+        let service = OAuthLoginService()
+
+        try service.saveToken(
+            OAuthTokenResponse(
+                accessToken: "rotated-access-token",
+                refreshToken: "rotated-refresh-token",
+                expiresAt: Date(timeIntervalSince1970: 3_600)
+            ),
+            for: account,
+            now: Date(timeIntervalSince1970: 0)
+        )
+        let stored = try JSONSerialization.jsonObject(with: Data(contentsOf: authURL)) as? [String: Any]
+
+        XCTAssertEqual(stored?["accessToken"] as? String, "rotated-access-token")
+        XCTAssertEqual(stored?["refreshToken"] as? String, "rotated-refresh-token")
+    }
+
+    func testSaveTokenKeepsPreviousRefreshTokenWhenResponseOmitsOne() throws {
+        let authURL = try makeTemporaryAuthURL()
+        let account = AccountConfig(
+            id: "claude",
+            provider: .claude,
+            displayName: "Claude",
+            direct: DirectQuotaConfig(authPath: authURL.path)
+        )
+        let service = OAuthLoginService()
+
+        try service.saveToken(
+            OAuthTokenResponse(accessToken: "rotated-access-token"),
+            preserving: DirectCredentials(refreshToken: "previous-refresh-token"),
+            for: account,
+            now: Date(timeIntervalSince1970: 0)
+        )
+        let stored = try JSONSerialization.jsonObject(with: Data(contentsOf: authURL)) as? [String: Any]
+
+        XCTAssertEqual(stored?["refreshToken"] as? String, "previous-refresh-token")
+    }
+
+    private func makeTemporaryAuthURL() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("claude-auth.json")
     }
 
     func testManualOAuthCodeParserParsesCallbackURL() {

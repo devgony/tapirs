@@ -20,18 +20,23 @@ extension OAuthLoginService: OAuthTokenRefreshing {}
 public struct AuthenticatedQuotaProvider: QuotaProvider {
     private let credentialResolver: DirectCredentialResolver
     private let oauthService: any OAuthTokenRefreshing
+    private let refreshCoordinator: OAuthRefreshCoordinator
 
     public init() {
-        self.credentialResolver = DirectCredentialResolver()
-        self.oauthService = OAuthLoginService()
+        self.init(
+            credentialResolver: DirectCredentialResolver(),
+            oauthService: OAuthLoginService()
+        )
     }
 
     init(
         credentialResolver: DirectCredentialResolver = DirectCredentialResolver(),
-        oauthService: any OAuthTokenRefreshing = OAuthLoginService()
+        oauthService: any OAuthTokenRefreshing = OAuthLoginService(),
+        refreshCoordinator: OAuthRefreshCoordinator = .shared
     ) {
         self.credentialResolver = credentialResolver
         self.oauthService = oauthService
+        self.refreshCoordinator = refreshCoordinator
     }
 
     public func quota(for account: AccountConfig, now: Date = Date()) async -> AccountQuota {
@@ -44,27 +49,22 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
         }
 
         var credentials = credentialResolver.credentials(for: account, config: directConfig)
+        var refreshWarning: String?
 
-        if credentials.shouldRefresh(now: now),
-           let refreshToken = credentials.refreshToken {
+        if credentials.shouldRefresh(now: now) {
             do {
-                let refreshed = try await oauthService.refreshToken(
-                    account: account,
-                    refreshToken: refreshToken,
-                    now: now
-                )
-                try oauthService.saveToken(
-                    refreshed,
-                    preserving: credentials,
+                let outcome = try await refreshedCredentials(
                     for: account,
+                    config: directConfig,
                     now: now
                 )
-                credentials = credentialResolver.credentials(for: account, config: directConfig)
+                credentials = outcome.credentials
+                refreshWarning = outcome.warning
             } catch {
                 return unknownAccount(
                     account,
                     observedAt: now,
-                    errorMessage: "OAuth refresh failed: \(error.localizedDescription)"
+                    errorMessage: Self.refreshErrorMessage(error)
                 )
             }
         }
@@ -95,7 +95,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
             request.cachePolicy = .reloadIgnoringLocalCacheData
             request.timeoutInterval = 20
             request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-            request.setValue("Tapirs/0.1", forHTTPHeaderField: "User-Agent")
+            request.setValue(TapirsUserAgent.value, forHTTPHeaderField: "User-Agent")
 
             for (header, value) in directConfig.headers ?? [:] {
                 request.setValue(value, forHTTPHeaderField: header)
@@ -130,7 +130,7 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
                     displayName: account.displayTitle,
                     provider: account.provider,
                     windows: parsed.windows,
-                    errorMessage: nil
+                    errorMessage: refreshWarning
                 )
             } catch {
                 firstErrorMessage = firstErrorMessage ?? "Could not refresh quota"
@@ -142,6 +142,78 @@ public struct AuthenticatedQuotaProvider: QuotaProvider {
             observedAt: now,
             errorMessage: firstErrorMessage ?? "Could not refresh quota"
         )
+    }
+
+    private func refreshedCredentials(
+        for account: AccountConfig,
+        config: DirectQuotaConfig,
+        now: Date
+    ) async throws -> OAuthRefreshOutcome {
+        let resolver = credentialResolver
+        let service = oauthService
+
+        return try await refreshCoordinator.refresh(accountID: account.id) {
+            // Re-read inside the coordinator so a refresh another trigger already
+            // finished is reused instead of spending the rotated token again.
+            let stored = resolver.credentials(for: account, config: config)
+
+            guard stored.shouldRefresh(now: now), let attemptedToken = stored.refreshToken else {
+                return OAuthRefreshOutcome(credentials: stored)
+            }
+
+            let refreshed: OAuthTokenResponse
+
+            do {
+                refreshed = try await service.refreshToken(
+                    account: account,
+                    refreshToken: attemptedToken,
+                    now: now
+                )
+            } catch {
+                // A reconnect can replace the stored token while this request is in
+                // flight, which makes the failure describe a token nobody uses.
+                let replacement = resolver.credentials(for: account, config: config)
+
+                guard replacement.refreshToken == attemptedToken else {
+                    return OAuthRefreshOutcome(credentials: replacement)
+                }
+
+                throw error
+            }
+
+            let latest = resolver.credentials(for: account, config: config)
+
+            // Saving now would overwrite a token that a reconnect just wrote.
+            guard latest.refreshToken == attemptedToken else {
+                return OAuthRefreshOutcome(credentials: latest)
+            }
+
+            do {
+                try service.saveToken(refreshed, preserving: latest, for: account, now: now)
+            } catch {
+                // The provider already rotated the token, so the stored one is spent
+                // and the next trigger cannot refresh until the account reconnects.
+                NSLog("Tapirs could not persist the refreshed token for \(account.id)")
+
+                return OAuthRefreshOutcome(
+                    credentials: latest.applying(refreshed),
+                    warning: "Credentials could not be saved; reconnect in Settings"
+                )
+            }
+
+            return OAuthRefreshOutcome(
+                credentials: resolver.credentials(for: account, config: config)
+            )
+        }
+    }
+
+    private static func refreshErrorMessage(_ error: Error) -> String {
+        if let loginError = error as? OAuthLoginError,
+           case .refreshTokenRejected = loginError {
+            return "Sign-in expired; reconnect in Settings"
+        }
+
+        return "OAuth refresh failed: \(error.localizedDescription)"
     }
 
     private func endpointErrorMessage(response: HTTPURLResponse) -> String {

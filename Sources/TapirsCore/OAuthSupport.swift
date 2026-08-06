@@ -12,6 +12,7 @@ public enum OAuthLoginError: Error, LocalizedError, Sendable {
     case stateMismatch
     case missingAuthorizationCode
     case tokenEndpointHTTPStatus(Int, String?)
+    case refreshTokenRejected(String?)
     case tokenResponseMissingAccessToken
     case couldNotWriteToken
 
@@ -36,6 +37,11 @@ public enum OAuthLoginError: Error, LocalizedError, Sendable {
                 return "Token endpoint returned HTTP \(status): \(message)"
             }
             return "Token endpoint returned HTTP \(status)."
+        case let .refreshTokenRejected(message):
+            if let message, message.isEmpty == false {
+                return "Sign-in expired (\(message)). Reconnect this account."
+            }
+            return "Sign-in expired. Reconnect this account."
         case .tokenResponseMissingAccessToken:
             return "Token response did not include an access token."
         case .couldNotWriteToken:
@@ -278,10 +284,7 @@ public struct OAuthLoginService: Sendable {
         }
 
         guard (200..<300).contains(httpResponse.statusCode) else {
-            throw OAuthLoginError.tokenEndpointHTTPStatus(
-                httpResponse.statusCode,
-                Self.tokenErrorMessage(from: data)
-            )
+            throw Self.refreshFailure(status: httpResponse.statusCode, data: data)
         }
 
         return try OAuthTokenParser.parse(data: data, now: now)
@@ -342,6 +345,9 @@ public struct OAuthLoginService: Sendable {
         request.httpMethod = "POST"
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Cloudflare fronts the Claude token endpoint and rejects some default
+        // client signatures with error 1010, so send a stable agent of our own.
+        request.setValue(TapirsUserAgent.value, forHTTPHeaderField: "User-Agent")
 
         switch config.resolvedTokenRequestFormat {
         case .formURLEncoded:
@@ -353,6 +359,27 @@ public struct OAuthLoginService: Sendable {
         }
 
         return request
+    }
+
+    static func refreshFailure(status: Int, data: Data) -> OAuthLoginError {
+        let message = tokenErrorMessage(from: data)
+
+        // RFC 6749 reserves invalid_grant for a refresh token that is expired,
+        // revoked, or unknown, which only a new sign-in can resolve.
+        if tokenErrorCode(from: data) == "invalid_grant" {
+            return .refreshTokenRejected(message)
+        }
+
+        return .tokenEndpointHTTPStatus(status, message)
+    }
+
+    private static func tokenErrorCode(from data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) else {
+            return nil
+        }
+
+        return JSONPath.firstString(in: object, paths: ["error", "error.type", "error_code"])?
+            .lowercased()
     }
 
     private static func tokenErrorMessage(from data: Data) -> String? {
@@ -416,15 +443,28 @@ public struct OAuthLoginService: Sendable {
             observedAt: now
         )
 
+        guard let data = try? ConfigManager.encoder.encode(document) else {
+            throw OAuthLoginError.couldNotWriteToken
+        }
+
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+
         do {
-            try FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            let data = try ConfigManager.encoder.encode(document)
             try data.write(to: url, options: .atomic)
         } catch {
-            throw OAuthLoginError.couldNotWriteToken
+            // An atomic write creates a sibling temporary file, so it fails when
+            // only the token file itself is writable. A dropped refresh token
+            // forces a full re-login, so retry in place before giving up.
+            NSLog("Tapirs atomic token write failed, retrying in place: \(error.localizedDescription)")
+
+            do {
+                try data.write(to: url)
+            } catch {
+                throw OAuthLoginError.couldNotWriteToken
+            }
         }
     }
 }
@@ -785,6 +825,10 @@ public final class OAuthCallbackServer: @unchecked Sendable {
         \(body)
         """
     }
+}
+
+enum TapirsUserAgent {
+    static let value = "Tapirs/0.1"
 }
 
 enum OAuthPKCE {

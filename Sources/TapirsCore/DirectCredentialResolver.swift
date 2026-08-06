@@ -17,6 +17,16 @@ struct DirectCredentials: Equatable, Sendable {
 
         return expiresAt.timeIntervalSince(now) < 60
     }
+
+    func applying(_ token: OAuthTokenResponse) -> DirectCredentials {
+        var applied = self
+        applied.accessToken = token.accessToken
+        applied.refreshToken = token.refreshToken ?? refreshToken
+        applied.idToken = token.idToken ?? idToken
+        applied.expiresAt = token.expiresAt ?? expiresAt
+        applied.accountID = token.accountID ?? accountID
+        return applied
+    }
 }
 
 protocol KeychainCredentialReading: Sendable {
