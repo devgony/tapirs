@@ -1,12 +1,18 @@
-# Tapirs
+<p align="center">
+  <img src="./images/tapirs-logo.png" alt="Tapirs logo" width="128">
+</p>
 
-![Tapirs logo](./images/tapirs-logo.png)
+<h1 align="center">Tapirs</h1>
 
 Tapirs is a tiny native macOS menu bar app for watching AI coding quota limits.
 
 It is designed for one focused job: show the most constrained quota across the Claude and Codex accounts you add, then reveal the full 5-hour and weekly breakdown when clicked.
 
 Status: direct-auth MVP implementation.
+
+<p align="center">
+  <img src="./images/tapirs-example.png" alt="Tapirs popover showing remaining Claude and Codex quotas across multiple accounts" width="412">
+</p>
 
 ## Install
 
