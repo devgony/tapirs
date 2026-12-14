@@ -102,7 +102,8 @@ enum FlexibleQuotaParser {
                 candidates.append(candidate)
             }
 
-            for key in dictionary.keys.sorted() {
+            // Claude's breakdown percentages are shares of usage by client, not quota utilization.
+            for key in dictionary.keys.sorted() where key != "seven_day_breakdown" {
                 if let value = dictionary[key] {
                     candidates.append(contentsOf: collectCandidates(
                         in: value,

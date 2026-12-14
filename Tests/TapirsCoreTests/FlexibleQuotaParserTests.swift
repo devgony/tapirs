@@ -105,6 +105,43 @@ final class FlexibleQuotaParserTests: XCTestCase {
         )
     }
 
+    func testClaudeWeeklyQuotaIgnoresClientUsageShares() throws {
+        let data = Data("""
+        {
+          "seven_day": { "utilization": 38, "resets_at": 1785000000 },
+          "seven_day_breakdown": {
+            "rows": [
+              { "display_name": "Claude Code", "percent": 100, "percent_of_limit": 38 }
+            ]
+          },
+          "limits": [
+            { "kind": "weekly_all", "percent": 38, "resets_at": 1785000000 },
+            { "kind": "weekly_scoped", "percent": 61, "scope": { "model": { "display_name": "Fable" } } }
+          ]
+        }
+        """.utf8)
+        let account = AccountConfig(id: "claude", provider: .claude, displayName: "Claude")
+
+        let parsed = try FlexibleQuotaParser.parse(data: data, account: account, observedAt: Date())
+        let weekly = try XCTUnwrap(parsed.windows.first { $0.kind == .weekly })
+
+        XCTAssertEqual(weekly.remainingPercent, 62)
+        XCTAssertEqual(weekly.resetAt, Date(timeIntervalSince1970: 1_785_000_000))
+        XCTAssertEqual(parsed.windows.first { $0.kind == .fable }?.remainingPercent, 39)
+    }
+
+    func testClaudeBreakdownAloneDoesNotSupplyWeeklyQuota() throws {
+        let data = Data("""
+        { "seven_day_breakdown": { "rows": [{ "percent": 80 }, { "percent": 20 }] } }
+        """.utf8)
+        let account = AccountConfig(id: "claude", provider: .claude, displayName: "Claude")
+
+        let parsed = try FlexibleQuotaParser.parse(data: data, account: account, observedAt: Date())
+
+        XCTAssertEqual(parsed.parsedWindowCount, 0)
+        XCTAssertNil(parsed.windows.first { $0.kind == .weekly }?.remainingPercent)
+    }
+
     func testParsesClaudeFableScopedLimit() throws {
         let data = """
         {
